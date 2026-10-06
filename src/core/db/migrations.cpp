@@ -12,7 +12,8 @@
 namespace latibot::db {
 namespace {
 
-// Append only. Never edit a migration that has shipped.
+// Never edited, and never added to: a change is a module's next schema step
+// (core/db/schemas.cpp). Remove after: you say so.
 constexpr std::array<migration, 15> all_migrations{{
     {.version = 1, .name = "guild_settings", .sql = R"sql(
         CREATE TABLE guild_settings (
