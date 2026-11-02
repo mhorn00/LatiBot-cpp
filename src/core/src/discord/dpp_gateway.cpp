@@ -8,6 +8,7 @@
 #include <array>
 #include <chrono>
 #include <format>
+#include <map>
 #include <shared_mutex>
 #include <string_view>
 #include <utility>
@@ -256,9 +257,11 @@ auto dpp_gateway::create_guild_sticker(dpp::snowflake guild_id, std::string name
     body += image;
     body += std::format("\r\n--{}--\r\n", boundary);
 
-    const dpp::http_request_completion_t answer = co_await cluster_->co_request(
-        std::format("https://discord.com/api/v10/guilds/{}/stickers", guild_id), dpp::m_post, body,
-        std::format("multipart/form-data; boundary={}", boundary), {{"Authorization", "Bot " + cluster_->token}});
+    // Named, since GCC 14 crashes on an initializer list inside a co_await.
+    const std::multimap<std::string, std::string> headers{{"Authorization", "Bot " + cluster_->token}};
+    const dpp::http_request_completion_t answer =
+        co_await cluster_->co_request(std::format("https://discord.com/api/v10/guilds/{}/stickers", guild_id), dpp::m_post, body,
+                                      std::format("multipart/form-data; boundary={}", boundary), headers);
 
     const nlohmann::json parsed = nlohmann::json::parse(answer.body, nullptr, false);
     const auto text = [&parsed](const char* key) {
