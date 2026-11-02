@@ -175,8 +175,11 @@ public:
         -> dpp::task<result<dpp::snowflake>> = 0;
 
     /// Replaces the message an interaction answered, for an answer that took
-    /// longer than the interaction's three seconds. The token lasts 15 minutes.
-    virtual auto edit_interaction_response(std::string token, dpp::message message) -> dpp::task<result<void>> = 0;
+    /// longer than the interaction's three seconds. `application_id` and the
+    /// token are the interaction's, and the token lasts 15 minutes. Discord says
+    /// Unknown Webhook until it has the interaction's answer, so wait for that.
+    virtual auto edit_interaction_response(dpp::snowflake application_id, std::string token, dpp::message message)
+        -> dpp::task<result<void>> = 0;
 
     /// Adds a sticker to a server. `image` is a PNG, an APNG, or with `gif` a GIF.
     /// Needs Create or Manage Expressions.

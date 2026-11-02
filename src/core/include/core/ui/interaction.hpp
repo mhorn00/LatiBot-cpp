@@ -37,6 +37,9 @@ using form_values = std::map<std::string, std::string, std::less<>>;
 /// the command hid.
 auto update_panel(const dpp::interaction_create_t& event, dpp::message message) -> void;
 
+/// The same, calling `answered` once Discord has taken the update or refused it.
+auto update_panel(const dpp::interaction_create_t& event, dpp::message message, dpp::command_completion_event_t answered) -> void;
+
 /// Answers a button, menu or form with a note only the person who used it
 /// sees.
 auto answer_privately(const dpp::interaction_create_t& event, std::string_view text) -> void;

@@ -1061,7 +1061,7 @@ anyone.
 
 Right-click a message (long-press on a phone), then **Apps → Steal this
 emote**. It answers only you with the custom emotes and stickers in that
-message, one to a page, each showing its image.
+message, one to a page, each with a link to its image.
 
 | | |
 |---|---|

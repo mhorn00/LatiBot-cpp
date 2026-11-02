@@ -143,8 +143,9 @@ private:
     /// The caller holds `mutex_`.
     auto live_request(std::uint64_t id) -> steal_request*;
 
-    /// Adds the emote at `page`, then shows how that went under `token`.
-    auto add(std::uint64_t id, int page, std::string token) -> dpp::task<void>;
+    /// Adds the emote at `page`, then shows how that went under the press's
+    /// application and token.
+    auto add(std::uint64_t id, int page, dpp::snowflake application_id, std::string token) -> dpp::task<void>;
 
     /// Why `entry` could not be added, or nothing when it was. Checks again
     /// what may have changed since the request was made.

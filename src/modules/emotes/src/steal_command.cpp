@@ -187,8 +187,11 @@ auto render_steal_panel(const steal_request& request, std::span<const ports::emo
         body += std::format("\n-# Left out {} Lottie sticker(s): only verified servers can upload those.", request.left_out);
     if (!entry.note.empty()) body += std::format("\n-# {}", entry.note);
 
+    // A bare link rather than an embed, which showed as an empty box: at worst
+    // Discord shows no preview, and the link still opens the image.
+    body += std::format("\n{}", image_url(entry.emote));
+
     dpp::message reply(body);
-    reply.add_embed(dpp::embed().set_image(image_url(entry.emote)));
 
     const auto pick = ui::encode({.view = std::string(steal_pick_view), .page = current, .argument = argument});
     if (pick && !open.empty()) {
@@ -328,13 +331,22 @@ auto steal_panel::on_component(const dpp::interaction_create_t& event, const ui:
 
     if (form) {
         event.dialog(*form);
+    } else if (adding) {
+        // An upload can take longer than an answer may, so it shows how it went
+        // by editing the panel with this press's token, which Discord doesn't
+        // know until it has this answer. Refused, the upload still runs, since
+        // it is what clears `adding`.
+        ui::update_panel(event, std::move(*updated),
+                         [this, id, page = state.page, application_id = event.command.application_id,
+                          token = event.command.token](const dpp::confirmation_callback_t& answered) {
+                             if (answered.is_error()) {
+                                 util::log().warn("could not show that an emote is being added: {}", answered.get_error().message);
+                             }
+                             detach_(add(id, page, application_id, token), "adding a stolen emote");
+                         });
     } else {
         ui::update_panel(event, updated ? std::move(*updated) : dpp::message(std::string(expired_reply)));
     }
-
-    // After the answer, since an upload can take longer than an answer may:
-    // it shows how it went by editing the panel with this press's token.
-    if (adding) detach_(add(id, state.page, event.command.token), "adding a stolen emote");
     return true;
 }
 
@@ -375,7 +387,7 @@ auto steal_panel::on_form(const dpp::form_submit_t& event, const ui::page_state&
     return true;
 }
 
-auto steal_panel::add(std::uint64_t id, int page, std::string token) -> dpp::task<void> {
+auto steal_panel::add(std::uint64_t id, int page, dpp::snowflake application_id, std::string token) -> dpp::task<void> {
     dpp::snowflake user;
     std::optional<stolen_emote> entry;
     {
@@ -411,7 +423,7 @@ auto steal_panel::add(std::uint64_t id, int page, std::string token) -> dpp::tas
     }
     if (!updated) co_return;
 
-    const auto edited = co_await discord_->edit_interaction_response(std::move(token), std::move(*updated));
+    const auto edited = co_await discord_->edit_interaction_response(application_id, std::move(token), std::move(*updated));
     if (!edited.has_value()) util::log().warn("could not show how adding emote {} went: {}", entry->emote.id, edited.error().message);
 }
 
