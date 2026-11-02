@@ -276,6 +276,33 @@ cmake --workflow --preset linux-release
   `cmake --install build/linux --config Release` copies them to
   `out/LatiBot-Release/` ([On another machine](#on-another-machine)).
 
+### From Windows, in WSL
+
+The Windows desktop has a WSL2 distro set up for this since 2026-10-28,
+modelled on the homelab container that runs the bot: **`Debian`** (Debian
+13), with GCC 14.2, CMake 3.31, Ninja and the packages above, plus
+`pkg-config libssl-dev zlib1g-dev libopus-dev libsodium-dev`. It is the way
+to build and test with GCC before CI does.
+
+- **Its own checkout**, `~/LatiBot-cpp` (on ext4; from Windows,
+  `\\wsl.localhost\Debian\home\latios\LatiBot-cpp`), separate from the
+  Windows one: push from one and pull in the other. Conan is its
+  `.venv`'s, and its cache `~/.conan2`, with the Release dependencies
+  already built.
+- **Build and test** from Windows, on a branch pushed first:
+
+  ```powershell
+  wsl -d Debian -- bash -lc 'cd ~/LatiBot-cpp && git fetch && git checkout <branch> && git pull --ff-only && git submodule update --init --recursive && source .venv/bin/activate && CMAKE_BUILD_PARALLEL_LEVEL=6 cmake --workflow --preset linux-release'
+  ```
+
+  It sees 15 GB, so keep to about six jobs. Debug, ASan and core-only want a
+  Debug `conan install` first.
+- **Pass commands with `bash -lc '...'`.** A script piped into `bash -s`
+  from PowerShell ends in a CRLF, and bash then fails with `$'\r': command
+  not found` after the script itself has succeeded.
+- It builds and tests only: there is no `.env`, and the bot is not run
+  there.
+
 ## Running
 
 ### The Discord application
