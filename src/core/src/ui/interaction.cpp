@@ -33,6 +33,11 @@ auto update_panel(const dpp::interaction_create_t& event, dpp::message message) 
     event.reply(dpp::ir_update_message, discord::apply_flags(message, kept, discord::channel_message_flags));
 }
 
+auto update_panel(const dpp::interaction_create_t& event, dpp::message message, dpp::command_completion_event_t answered) -> void {
+    const auto kept = static_cast<discord::message_flags>(event.command.msg.flags);
+    event.reply(dpp::ir_update_message, discord::apply_flags(message, kept, discord::channel_message_flags), std::move(answered));
+}
+
 auto answer_privately(const dpp::interaction_create_t& event, std::string_view text) -> void {
     dpp::message note{std::string(text)};
     note.set_flags(dpp::m_ephemeral);

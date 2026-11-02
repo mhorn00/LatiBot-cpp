@@ -32,7 +32,8 @@ public:
     auto delete_application_emoji(dpp::snowflake emoji_id) -> dpp::task<ports::result<void>> override;
     auto create_guild_emoji(dpp::snowflake guild_id, std::string name, std::string image, bool animated)
         -> dpp::task<ports::result<dpp::snowflake>> override;
-    auto edit_interaction_response(std::string token, dpp::message message) -> dpp::task<ports::result<void>> override;
+    auto edit_interaction_response(dpp::snowflake application_id, std::string token, dpp::message message)
+        -> dpp::task<ports::result<void>> override;
     auto create_guild_sticker(dpp::snowflake guild_id, std::string name, std::string tags, std::string image, bool gif)
         -> dpp::task<ports::result<dpp::snowflake>> override;
     auto guild_sticker_count(dpp::snowflake guild_id) -> dpp::task<ports::result<std::uint32_t>> override;

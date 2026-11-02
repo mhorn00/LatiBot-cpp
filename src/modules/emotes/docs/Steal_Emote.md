@@ -14,7 +14,7 @@ says how to use it.
 | **Code** | `src/modules/emotes/src/steal_command.*`; `create_guild_emoji`, `create_guild_sticker`, `guild_sticker_count`, `emoji_servers` and `edit_interaction_response` on `core/ports/discord_gateway.hpp` |
 | **Tests** | `src/modules/emotes/tests/` (`latibot_emotes_tests`) |
 | **Tables** | none |
-| **Status** | Not yet seen working in Discord; §5 says what to check |
+| **Status** | Partly seen working in Discord; §5 says what is left to check |
 
 ## 1. Intent
 
@@ -51,8 +51,8 @@ panel counts them, and a message with nothing else gets a reply saying why.
 
 ### 2.3 The panel
 
-One emote or sticker to a page, showing its image, with ◀ ▶ when there are
-several:
+One emote or sticker to a page, with a link to its image, which Discord may
+preview, and ◀ ▶ when there are several:
 
 - A **menu of servers** with room for it, by name, each saying how much:
   `12 of 50 animated slots free`. Discord counts still emotes, animated emotes
@@ -94,8 +94,10 @@ with a sticker, `steal_panel::open` makes one `guild_sticker_count` call per
 server, so the command defers its answer first.
 
 An upload can take longer than the three seconds an answer has, so **Add**
-answers with the panel showing **Adding…**, and a detached task downloads the
-image and uploads it, then edits the panel with that press's token. It redraws
+answers with the panel showing **Adding…**. Once Discord has taken that answer,
+since it says Unknown Webhook to an edit before then, a detached task downloads
+the image and uploads it, then edits the panel with that press's application id
+and token. It redraws
 whichever emote the panel is showing by then, and a second press cannot start a
 second upload of that emote, because the first has disabled the button and the
 request remembers it is `adding`.
@@ -116,6 +118,7 @@ tags, and Discord treats them as free text.
 | Date | Decision | Why |
 |---|---|---|
 | 2026-10-30 | A module of its own, `emotes` | It shares nothing with linkstats' emoji copies but the CDN address, and linkstats' are the bot's own, not a server's |
+| 2026-11-02 | The panel links the image rather than embedding it | The embed showed in Discord as an empty box above the menu, with the image itself fine on the CDN; a link can't look broken, and still opens the image |
 | 2026-10-31 | Adds only to servers in `trusted_guilds`, for anyone who can run the command | The owner runs every server the bot is in and trusts its users; the first version asked for the person's own permission in each, which got in the way of friends filling the spare emote servers |
 | 2026-10-31 | Stickers share the emote command and panel | The same steps apply, and a message can hold both |
 | 2026-10-31 | Sticker uploads don't use DPP's `guild_sticker_create` | It sends `payload_json`, not the form fields Discord documents |
@@ -136,6 +139,7 @@ tags, and Discord treats them as free text.
 - Opening the panel on a message with a sticker makes one REST call per server
   the bot can add to.
 - Sticker counts in the menu are from when the panel opened, plus what it added.
-- **Still to check in Discord:** the Apps menu entry, a real upload of a still and
-  an animated emote, of a PNG, APNG and GIF sticker (that an APNG stays animated
-  especially), and the panel's edit after **Adding…**.
+- **Still to check in Discord:** an animated emote, a PNG, APNG and GIF sticker
+  (that an APNG stays animated especially), the panel's edit after **Adding…**,
+  and whether the image's link shows a preview. The Apps menu entry and a still
+  emote's upload have been seen working.

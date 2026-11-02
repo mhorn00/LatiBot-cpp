@@ -2,6 +2,7 @@
 
 #include <dpp/cache.h>
 #include <dpp/cluster.h>
+#include <dpp/discordclient.h>
 #include <dpp/json.h>
 
 #include <algorithm>
@@ -235,8 +236,19 @@ auto dpp_gateway::create_guild_emoji(dpp::snowflake guild_id, std::string name, 
     co_return std::get<dpp::emoji>(confirmation.value).id;
 }
 
-auto dpp_gateway::edit_interaction_response(std::string token, dpp::message message) -> dpp::task<ports::result<void>> {
-    const auto confirmation = co_await cluster_->co_interaction_response_edit(token, message);
+auto dpp_gateway::edit_interaction_response(dpp::snowflake application_id, std::string token, dpp::message message)
+    -> dpp::task<ports::result<void>> {
+    // As interaction_create_t::edit_original_response does, with the event gone
+    // by now: cluster::interaction_response_edit assumes the bot's own user id.
+    const std::string payload = message.build_json();
+    const auto confirmation = co_await dpp::async<dpp::confirmation_callback_t>{[&](auto&& complete) {
+        cluster_->post_rest_multipart(
+            API_PATH "/webhooks", std::to_string(application_id), token + "/messages/@original", dpp::m_patch, payload,
+            [cluster = cluster_, complete](nlohmann::json&, const dpp::http_request_completion_t& http) mutable {
+                complete(dpp::confirmation_callback_t(cluster, dpp::confirmation(), http));
+            },
+            message.file_data);
+    }};
     co_return done(confirmation);
 }
 

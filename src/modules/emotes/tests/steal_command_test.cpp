@@ -176,7 +176,8 @@ TEST_CASE("the panel says so when there is nowhere to add to", "[emotes]") {
     test.open("<:cat:123>");
     CHECK(test.panel.content().contains("`trusted_guilds`"));
     CHECK_FALSE(option_in(test.panel.panel(), std::to_string(3000)).has_value());
-    CHECK(test.panel.panel().embeds.at(0).image->url == "https://cdn.discordapp.com/emojis/123.png");
+    CHECK(test.panel.content().contains("https://cdn.discordapp.com/emojis/123.png"));
+    CHECK(test.panel.panel().embeds.empty());
 }
 
 TEST_CASE("a server with no room for this kind of emote is left out, counted by kind", "[emotes]") {
@@ -215,13 +216,13 @@ TEST_CASE("the panel pages through the emotes, each keeping its own choices", "[
     CHECK(test.panel.content().contains("`two`"));
     CHECK(test.panel.content().contains("animated"));
     CHECK(test.panel.content().contains("Page 2 of 2"));
-    CHECK(test.panel.panel().embeds.at(0).image->url == "https://cdn.discordapp.com/emojis/2.gif");
+    CHECK(test.panel.content().contains("https://cdn.discordapp.com/emojis/2.gif"));
     CHECK_FALSE(option_in(test.panel.panel(), std::to_string(home))->is_default);
 
     test.panel.press("◀");
     CHECK(test.panel.content().contains("`first`"));
     CHECK(test.panel.content().contains("Goes to **Home**"));
-    CHECK(test.panel.panel().embeds.at(0).image->url == "https://cdn.discordapp.com/emojis/1.png");
+    CHECK(test.panel.content().contains("https://cdn.discordapp.com/emojis/1.png"));
     CHECK(option_in(test.panel.panel(), std::to_string(home))->is_default);
 }
 
@@ -267,6 +268,7 @@ TEST_CASE("adding uploads the image under the chosen name, and the menu stops of
 
     REQUIRE(test.discord.interaction_edits.size() == 1);
     CHECK(test.discord.interaction_edits[0].first == "token");
+    CHECK(test.discord.interaction_edit_applications.at(0) == dpp::snowflake{42});
     CHECK(test.panel.content().contains("Added `stolen_cat` to Home"));
     CHECK_FALSE(option_in(test.panel.panel(), std::to_string(home)).has_value());
     CHECK(option_in(test.panel.panel(), std::to_string(away)).has_value());
@@ -458,7 +460,7 @@ TEST_CASE("a sticker shows the room for stickers, from Discord's count", "[emote
 
     CHECK(test.panel.content().contains("**Steal this sticker**"));
     CHECK(test.panel.content().contains("`Party cat`"));
-    CHECK(test.panel.panel().embeds.at(0).image->url == "https://cdn.discordapp.com/stickers/1.png");
+    CHECK(test.panel.content().contains("https://cdn.discordapp.com/stickers/1.png"));
 
     const auto offered = option_in(test.panel.panel(), std::to_string(home));
     REQUIRE(offered.has_value());

@@ -237,7 +237,12 @@ public:
     /// What answered interactions were replaced with, and under which token.
     std::vector<std::pair<std::string, dpp::message>> interaction_edits;
 
-    auto edit_interaction_response(std::string token, dpp::message message) -> dpp::task<ports::result<void>> override {
+    /// The application each of `interaction_edits` went under.
+    std::vector<dpp::snowflake> interaction_edit_applications;
+
+    auto edit_interaction_response(dpp::snowflake application_id, std::string token, dpp::message message)
+        -> dpp::task<ports::result<void>> override {
+        interaction_edit_applications.push_back(application_id);
         interaction_edits.emplace_back(std::move(token), std::move(message));
         co_return ports::result<void>{};
     }
