@@ -8,6 +8,7 @@
 
 #include "core/db/database.hpp"
 
+#include "support/discord_limits.hpp"
 #include "support/panel_harness.hpp"
 #include "support/panel_queries.hpp"
 #include "support/schema.hpp"
@@ -205,4 +206,108 @@ TEST_CASE("a trigger added past the first page is shown on its own page, picked"
     const auto picked = option_in(test.discord.panel(), std::to_string(added.id));
     REQUIRE(picked.has_value());
     CHECK(picked->is_default);
+}
+
+// --------------------------------------------------------------------------
+// The editing pages: /trigger edit, given nothing
+// --------------------------------------------------------------------------
+
+namespace {
+
+struct card_fixture : database_fixture {
+    latibot::events::trigger_store store{db};
+    latibot::commands::trigger_panel router{store};
+    panel_harness discord{
+        [this](const auto& event, const auto& state, const std::string& chosen) { return router.on_component(event, state, chosen); },
+        [this](const auto& event, const auto& state) { return router.on_form(event, state); }};
+
+    auto seed(std::string pattern) -> std::int64_t {
+        return store.add({.guild_id = guild,
+                          .pattern = std::move(pattern),
+                          .mode = latibot::events::match_mode::whole_word,
+                          .cooldown = 30s,
+                          .enabled = true,
+                          .responses = {{.text = "nice", .weight = 1}}});
+    }
+
+    auto open() -> void { discord.open(latibot::commands::render_trigger_card(store, guild, 0)); }
+};
+
+} // namespace
+
+TEST_CASE("the editing pages page one trigger at a time, with its buttons", "[triggers]") {
+    card_fixture test;
+    const std::int64_t first = test.seed("hello");
+    const std::int64_t second = test.seed("goodbye");
+    test.open();
+
+    latibot::testing::check_message_fits(test.discord.panel());
+    CHECK(test.discord.content().contains("`hello`"));
+    CHECK(test.discord.content().contains("Trigger 1 of 2"));
+    CHECK(has_button(test.discord.panel(), "Edit"));
+    CHECK(has_button(test.discord.panel(), "Add"));
+
+    test.discord.press("▶");
+    CHECK(test.discord.content().contains("`goodbye`"));
+
+    // A switch changes the trigger on the page, and the page stays on it.
+    test.discord.press("Disable");
+    CHECK_FALSE(test.store.find(second, guild)->enabled);
+    CHECK(test.discord.content().contains("`goodbye`"));
+    CHECK(test.discord.content().contains("**State** off"));
+
+    // The menu jumps back.
+    test.discord.choose(std::to_string(first));
+    CHECK(test.discord.content().contains("`hello`"));
+    CHECK(test.store.find(first, guild)->enabled);
+}
+
+TEST_CASE("the editing pages' form saves and shows the trigger it saved", "[triggers]") {
+    card_fixture test;
+    test.seed("hello");
+    const std::int64_t id = test.seed("goodbye");
+    test.open();
+    test.discord.press("▶");
+
+    const json answer = test.discord.submit(test.discord.press("Edit"), {{"pattern", "farewell"}, {"cooldown", "5"}});
+    REQUIRE(panel_harness::is_update(answer));
+    CHECK(test.store.find(id, guild)->pattern == "farewell");
+    CHECK(test.discord.content().contains("`farewell`"));
+    CHECK(test.discord.content().contains("**Cooldown** 5s"));
+    CHECK(test.discord.content().contains(std::format("saved trigger `{}`", id)));
+    // Still the editing pages, not the panel.
+    CHECK(has_button(test.discord.panel(), "Edit"));
+    CHECK_FALSE(test.discord.content().contains("**Trigger responses**"));
+
+    // Add, from there, shows the new one.
+    test.discord.submit(test.discord.press("Add"), {{"pattern", "aardvark"}, {"responses", "yes"}});
+    CHECK(test.discord.content().contains("`aardvark`"));
+}
+
+TEST_CASE("the editing pages delete only once confirmed, then show the next", "[triggers]") {
+    card_fixture test;
+    const std::int64_t first = test.seed("hello");
+    test.seed("goodbye");
+    test.open();
+
+    test.discord.press("Delete");
+    latibot::testing::check_message_fits(test.discord.panel());
+    test.discord.press("Cancel");
+    CHECK(test.store.find(first, guild).has_value());
+    CHECK(test.discord.content().contains("`hello`"));
+
+    test.discord.press("Delete");
+    test.discord.press(std::format("Delete {}", first));
+    CHECK_FALSE(test.store.find(first, guild).has_value());
+    CHECK(test.discord.content().contains("`goodbye`"));
+    CHECK(test.discord.content().contains(std::format("removed trigger `{}`", first)));
+}
+
+TEST_CASE("the editing pages with no triggers offer to add one", "[triggers]") {
+    card_fixture test;
+    test.open();
+    CHECK(has_button(test.discord.panel(), "Add"));
+    test.discord.submit(test.discord.press("Add"), {{"pattern", "hi"}, {"responses", "hello"}});
+    CHECK(test.discord.content().contains("`hi`"));
+    CHECK(has_button(test.discord.panel(), "Edit"));
 }

@@ -684,8 +684,11 @@ message (`that pattern won't work: ...`).
 
 #### `/trigger edit`
 
-Takes `id` (required, from `/trigger list`) plus any of the options above, and
-`enabled` to turn one off without deleting it. **Every option is optional**: an
+Takes `id` plus any of the options above, and `enabled` to turn one off
+without deleting it. `id` suggests this server's triggers as you type, each
+with its pattern and how it answers (`7 · 420 · whole word · 2 responses`);
+type the number or part of the pattern to narrow it down. A pattern typed out
+in full that only one trigger has works too. **Every option is optional**: an
 edit changes what was given and leaves the rest alone, so fixing a cooldown does
 not mean retyping the responses. Giving responses, or a prompt, also makes it
 that kind of trigger. `persona:LatiBot` gives a trigger back to LatiBot.
@@ -695,28 +698,44 @@ Replies with the updated trigger and its responses in full, or *no trigger
 **Given only `id`**, it opens a form holding the trigger as it is, the
 responses or the prompt included, to change in place.
 
+**Given nothing at all**, it shows the same pages as
+[`/trigger list`](#trigger-list), one trigger each, with the panel's buttons
+for the trigger shown: **Edit** opens its form, the switches turn it on or
+off, have it answer bots, reply, notify or show previews, and **Delete** asks
+first. **Add** makes a new one. After each change the page shows the trigger
+as it now is.
+
 #### `/trigger remove`
 
-Takes `id`. Replies *removed trigger `7`*, or says it does not exist. The
+Takes `id`, suggested as you type, as for edit. Replies *removed trigger
+`7`*, or says it does not exist. The
 responses go with it. A built-in trigger is not removed: turn it off with
 `/trigger edit id:… enabled:false`.
 
 #### `/trigger list`
 
-Shows this server's triggers, 8 per page, with ◀ / ▶ buttons. Each line reads:
+Shows this server's triggers one to a page, with everything about each: what
+sets it off, how it answers and who answers, its chance, cooldown and
+switches, how its answers are posted, and its responses, prompt or question
+in full. ◀ / ▶ step through them, and a menu jumps to any of the 25 nearest.
+For example:
 
 ```
-`4` **420** (whole word, 30s) -> 2 responses
-`5` **69** (anywhere, no cooldown, disabled, answers bots, replies, notifies, no previews) -> 1 response
-`9` **pizza** (whole word, 300s, 50%, as Claude) -> asks the model: Defend pineapple on it.
+### Trigger 4
+When a message matches `420` (whole word)
+Answers with one of its 2 responses
+Cooldown 30s in each channel
+State on · ignores bots
+Posting as a plain post · silently · link previews shown
+Responses
+- `25%` nice
+- `75%` very nice
+-# Trigger 2 of 9
 ```
 
-Silent with previews is the default and goes unmentioned; `replies`,
-`notifies` and `no previews` appear only when a trigger differs. A trigger
-that asks the model shows its chance, who answers it (nobody named for
-LatiBot, `a persona that is gone` for one removed) and its whole prompt. A regular expression is
-shown in backticks, `` `\b42[0-9]\b` (regex, 30s) ``, so markdown leaves it
-alone.
+A response's share of the picks shows only when they are not all as likely.
+Responses that would not fit in one message are cut, saying how many more
+there are; the trigger's form shows them all.
 
 #### Fire a trigger (Apps menu)
 

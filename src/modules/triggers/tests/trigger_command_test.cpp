@@ -226,28 +226,109 @@ TEST_CASE("the trigger modal fits inside Discord's limits", "[triggers]") {
     }
 }
 
-TEST_CASE("a long trigger list pages", "[triggers]") {
+TEST_CASE("the trigger list shows one trigger a page, in full", "[triggers]") {
     latibot::db::database db{":memory:"};
     latibot::testing::create_schema(db);
     latibot::db::apply_schema(db, latibot::events::triggers_schema());
     latibot::events::trigger_store store(db);
     const dpp::snowflake guild{1000};
-    for (int index = 0; index < 20; ++index) {
+    for (int index = 0; index < 30; ++index) {
         store.add({.guild_id = guild,
                    .pattern = std::format("pattern {}", index),
                    .cooldown = 30s,
                    .enabled = true,
-                   .responses = {{.text = "nice", .weight = 1}}});
+                   .responses = {{.text = "nice", .weight = 1}, {.text = std::format("reply {}", index), .weight = 3}}});
     }
 
-    // Three pages: first, middle and last, since paging clamps at either end.
-    for (const int page : {0, 1, 2}) {
+    // First, middle and last, since paging clamps at either end; and past
+    // the end, as a stale button from a longer list would ask.
+    for (const int page : {0, 14, 29, 40}) {
         const auto list = latibot::commands::render_trigger_list(store, guild, page);
         latibot::testing::check_message_fits(list);
-        CHECK(list.content.contains(std::format("Page {} of 3", page + 1)));
+        const int shown = std::min(page, 29);
+        CHECK(list.content.contains(std::format("Trigger {} of 30", shown + 1)));
+        CHECK(list.content.contains(std::format("`pattern {}`", shown)));
+        CHECK(list.content.contains(std::format("reply {}", shown)));
+        // The weights, as each response's share.
+        CHECK(list.content.contains("`25%` nice"));
+        // A jump menu, and the paging row.
+        CHECK(list.components.size() == 2);
     }
 
     CHECK(latibot::commands::render_trigger_list(store, dpp::snowflake{2000}, 0).components.empty());
+}
+
+TEST_CASE("a trigger's page names every property it has", "[triggers]") {
+    using latibot::events::trigger;
+    using latibot::events::trigger_condition;
+
+    const trigger fixed{.id = 3,
+                        .pattern = "4`20",
+                        .cooldown = 0s,
+                        .enabled = false,
+                        .respond_to_bots = true,
+                        .message_flags = dpp::m_suppress_embeds,
+                        .reply = true,
+                        .responses = {{.text = "nice", .weight = 1}}};
+    const std::string card = latibot::commands::describe_card(fixed);
+    CHECK(card.starts_with("### Trigger 3 · off"));
+    CHECK(card.contains("`` 4`20 ``"));
+    CHECK(card.contains("**Cooldown** none"));
+    CHECK(card.contains("**State** off · answers bots"));
+    CHECK(card.contains("**Posting** as a reply to the message · with notifications · link previews hidden"));
+    // All as likely: no shares.
+    CHECK(card.contains("\n- nice"));
+
+    const std::vector<latibot::capabilities::persona_name> personas{{.id = 5, .name = "Claude", .enabled = true}};
+    const trigger model{.id = 9, .pattern = "pizza", .cooldown = 300s, .prompt = "Defend it.", .chance = 0.25, .persona_id = 5};
+    const std::string asks = latibot::commands::describe_card(model, personas);
+    CHECK(asks.contains("**Answers with** the model, as Claude"));
+    CHECK(asks.contains("**Chance** 25% of matches"));
+    CHECK(asks.contains("through its webhook"));
+    CHECK(asks.contains("> Defend it."));
+
+    const trigger analysis{.id = 11,
+                           .pattern = "latibot",
+                           .question = "Is this message\ntalking to LatiBot?",
+                           .condition = trigger_condition::text,
+                           .builtin = "latibot-named"};
+    const std::string checks = latibot::commands::describe_card(analysis);
+    CHECK(checks.contains("once the check model says yes"));
+    CHECK(checks.contains("> Is this message\n> talking to LatiBot?"));
+    CHECK(checks.contains("Built in"));
+
+    const trigger addressed{.id = 12, .condition = trigger_condition::addressed};
+    CHECK(latibot::commands::describe_card(addressed).contains("**When** LatiBot is @mentioned or named first"));
+}
+
+TEST_CASE("a trigger's page cuts responses that will not fit, and says how many", "[triggers]") {
+    latibot::events::trigger entry{.id = 4, .pattern = std::string(200, 'p'), .cooldown = 30s};
+    for (int index = 0; index < 60; ++index) {
+        entry.responses.push_back({.text = std::format("{} {}", index, std::string(80, 'r')), .weight = 1});
+    }
+    const std::string card = latibot::commands::describe_card(entry);
+    CHECK(latibot::util::character_count(card) <= 1800);
+    CHECK(card.contains("more; Edit shows them all"));
+
+    // One response as long as the command takes still shows how it starts.
+    latibot::events::trigger longest{.id = 5, .pattern = std::string(200, 'p'), .cooldown = 30s};
+    longest.responses.push_back({.text = std::string(2000, 'x'), .weight = 1});
+    const std::string cut = latibot::commands::describe_card(longest);
+    CHECK(latibot::util::character_count(cut) <= 1800);
+    CHECK(cut.contains("- xxxx"));
+}
+
+TEST_CASE("the id autocomplete names a trigger by its number, pattern and kind", "[triggers]") {
+    using latibot::commands::id_choice_label;
+    const latibot::events::trigger fixed{
+        .id = 7, .pattern = "420", .cooldown = 30s, .responses = {{.text = "a", .weight = 1}, {.text = "b", .weight = 1}}};
+    CHECK(id_choice_label(fixed) == "7 · 420 · whole word · 2 responses");
+
+    const latibot::events::trigger off{.id = 12, .enabled = false, .condition = latibot::events::trigger_condition::addressed};
+    CHECK(id_choice_label(off) == "12 · LatiBot addressed · the model · off");
+
+    const latibot::events::trigger longest{.id = 8, .pattern = std::string(200, 'x'), .responses = {{.text = "a", .weight = 1}}};
+    CHECK(latibot::util::character_count(id_choice_label(longest)) <= 100);
 }
 
 TEST_CASE("a trigger that answers bots says so when described", "[triggers]") {

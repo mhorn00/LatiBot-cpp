@@ -140,10 +140,11 @@ public:
         panel_.emplace(store_, model);
         bot.panels().add(
             *panel_,
-            {commands::trigger_list_view, commands::trigger_panel_view, commands::trigger_pick_view, commands::trigger_edit_view,
-             commands::trigger_delete_view, commands::trigger_confirm_view, commands::trigger_add_view, commands::trigger_add_model_view,
-             commands::trigger_form_view, commands::trigger_command_form_view, commands::trigger_toggle_view, commands::trigger_bots_view,
-             commands::trigger_silent_view, commands::trigger_previews_view, commands::trigger_reply_view},
+            {commands::trigger_list_view, commands::trigger_card_view, commands::trigger_jump_view, commands::trigger_panel_view,
+             commands::trigger_pick_view, commands::trigger_edit_view, commands::trigger_delete_view, commands::trigger_confirm_view,
+             commands::trigger_add_view, commands::trigger_add_model_view, commands::trigger_form_view, commands::trigger_command_form_view,
+             commands::trigger_toggle_view, commands::trigger_bots_view, commands::trigger_silent_view, commands::trigger_previews_view,
+             commands::trigger_reply_view},
             module_name);
 
         // After link replacement and before the language model, which a
