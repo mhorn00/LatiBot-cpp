@@ -338,6 +338,20 @@ messages nobody addressed it in.
 The bot watches who is typing through Discord's typing events, which need
 the `GUILD_MESSAGE_TYPING` intent. It is not privileged.
 
+**Seeing and ending them.** `/llm conversation list`, `view` and `end`, for
+Manage Server, show the conversations open in a server and end one by hand.
+Each window keeps what the model was given for its latest answer, as it was
+sent: the stable and varying instructions, the transcript with everyone an
+alias (§3.8), how many earlier messages it was made from, the answer before
+the names were put back, and the tools that ran. `view` shows the end of
+the transcript and answer, where the newest messages are, with the whole
+request attached, and Refresh and End buttons (`llmconv`, `llmconvend`,
+carrying `<channel>:<persona>`). It is kept in memory only, beside the
+window, and goes with it: nothing about a conversation is written down.
+Ending one removes its window, so it joins in nothing more there until
+someone addresses it and a fresh one opens; an answer already under way
+still posts.
+
 ### 2.11 Personas
 
 A **persona** is someone else the model answers as: a name, a picture, a
@@ -801,6 +815,7 @@ looks the persona up again, since it may have gone since, and then:
 | 2026-10-28 | `/llm trigger edit` with only the id opens a form holding the trigger; replies show the whole prompt | A command's options cannot start out filled in, and a prompt cut at 120 characters could not be checked before editing it. Superseded the next day, below |
 | 2026-10-29 | Advanced triggers move to the triggers module, which reaches the model through a `model_replies` capability; `/llm trigger` and its tools are gone, and `llm_triggers` stays, unused, until the owner says | The owner's choice (Triggers.md §4). This module keeps every decision about whether the model may speak |
 | 2026-10-29 | With the triggers module, being addressed, replied to and named are its built-in triggers, and this stage keeps only conversation mode; the check takes an analysis trigger's question | The owner's choice: every answer through a trigger. Conversation mode has no word to match, which an analysis needs. Without the triggers module, nothing changes here |
+| 2026-11-03 | `/llm conversation list \| view \| end`, each window keeping what the model was last sent | The owner's request: to see what the model is working from in a conversation, aliases and all, and to stop one without turning conversation mode off. Kept in memory with the window, so nothing more is stored about anyone |
 
 ## 5. Limits, and what is still to check
 

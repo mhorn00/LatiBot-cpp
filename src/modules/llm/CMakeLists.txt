@@ -6,6 +6,7 @@ latibot_module(llm CONFIG
         src/bot_tools.cpp
         src/config_check.cpp
         src/conversation.cpp
+        src/conversation_command.cpp
         src/discord_tools.cpp
         src/documents.cpp
         src/guards.cpp

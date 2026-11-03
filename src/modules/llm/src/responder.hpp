@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ask.hpp"
+#include "conversation.hpp"
 #include "llm_config.hpp"
 #include "models.hpp"
 #include "personas.hpp"
@@ -101,6 +102,10 @@ struct answer_report {
 
     /// Why nothing was posted, or empty.
     std::string failure;
+
+    /// What the model was sent, and what it wrote back, for
+    /// `/llm conversation view`. Empty when it was never asked.
+    conversation_snapshot sent;
 };
 
 /// What the conversation check decided (src/modules/llm/docs/Language_Model.md

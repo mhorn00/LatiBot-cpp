@@ -18,7 +18,7 @@ registers, so this table cannot fall behind the code.
 | What | | Checked |
 |---|---|---|
 | Commands | `/llm`, `/memory` | ✓ |
-| Panels | `llmset`, `llmsetpick`, `llmsetform`, `llmswitch`, `llmdoc`, `memlist` | ✓ |
+| Panels | `llmset`, `llmsetpick`, `llmsetform`, `llmswitch`, `llmdoc`, `memlist`, `llmconv` and `llmconvend` (a conversation's Refresh and End buttons) | ✓ |
 | Message stages | `language model`, at the model position, last: it consumes what it answers | ✓ |
 | Discord events | `llm: who is typing` (typing starts), for conversation mode, which waits for people to finish; needs the typing intent, which is not privileged | ✓ |
 | Timers | `the reminder tick`, every 30 seconds: posts the reminders the model set that are due | ✓ |
@@ -47,4 +47,5 @@ registers, so this table cannot fall behind the code.
 | `src/documents.*`, `src/guards.*`, `src/spend.*`, `src/settings.*` | its documents, blacklist, spending and per-server settings |
 | `src/personas.*`, `src/persona_webhooks.*` | personas: their store, and posting as them through a webhook |
 | `src/llm_command.*` | `/llm` and `/memory`, and their panels |
+| `src/conversation_command.cpp` | `/llm conversation list | view | end`: the open conversations, what the model was given in one, and ending one |
 | `tests/` | `latibot_llm_tests`; `mock_llm.hpp` stands in for a provider |
