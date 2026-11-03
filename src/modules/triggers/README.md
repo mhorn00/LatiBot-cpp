@@ -18,7 +18,7 @@ module registers, so this table cannot fall behind the code.
 | What | | Checked |
 |---|---|---|
 | Commands | `/trigger`; `/Fire a trigger`, a message's Apps menu command (Manage Messages): fires the trigger picked on that message | ✓ |
-| Panels | `triggers` (the list's pages), `trigpanel`, `trigpick`, `trigedit`, `trigdel`, `trigyes`, `trigadd`, `trigaddmodel`, `trigform`, `trigcmdform` (the form the command's edit opens), `trigonoff`, `trigbots`, `trigsilent`, `trigprev`, `trigreply`, `trigfire` (the Apps menu's trigger menu) | ✓ |
+| Panels | `triggers` (the list's pages), `trigcard` (the pages the command's edit opens given nothing), `trigjump` (their menu), `trigpanel`, `trigpick`, `trigedit`, `trigdel`, `trigyes`, `trigadd`, `trigaddmodel`, `trigform`, `trigcmdform` (the form the command's edit opens), `trigonoff`, `trigbots`, `trigsilent`, `trigprev`, `trigreply`, `trigfire` (the Apps menu's trigger menu) | ✓ |
 | Message stages | `triggers`, at the reply position: after link replacement, before the language model, which a reply here keeps quiet. With the model it hears the bot's own messages too, for the triggers LatiBot and its personas set off for each other | ✓ |
 | Discord events | none | ✓ |
 | Timers | none | ✓ |

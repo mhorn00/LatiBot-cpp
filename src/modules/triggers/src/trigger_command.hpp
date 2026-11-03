@@ -18,11 +18,26 @@
 
 namespace latibot::commands {
 
-/// How many triggers one page of `/trigger list` shows.
+/// How many triggers one page of `/trigger panel` shows.
 inline constexpr std::size_t triggers_per_page = 8;
 
-/// The view name the paginator encodes into the ◀ / ▶ buttons.
+/// The view name the paginator encodes into `/trigger list`'s ◀ / ▶ buttons.
+/// Its page is the trigger's place in the list: one trigger a page.
 inline constexpr std::string_view trigger_list_view = "triggers";
+
+/// The same pages with the panel's buttons on them, which `/trigger edit`
+/// opens when it is given no id (src/modules/triggers/docs/Triggers.md
+/// §2.4). Its argument is a trigger to follow to its page, or empty.
+inline constexpr std::string_view trigger_card_view = "trigcard";
+
+/// The menu on those pages that jumps to another trigger. Its argument is
+/// `card_mark` on the editing pages, and empty on the list's.
+inline constexpr std::string_view trigger_jump_view = "trigjump";
+
+/// Marks an argument as coming from the editing pages rather than the panel,
+/// so the panel's buttons, shared by both, re-render the message they are on:
+/// "c7" is trigger 7 on a page, "7" is trigger 7 on the panel.
+inline constexpr char card_mark = 'c';
 
 /// Parses the responses field of `/trigger add` and `/trigger edit`.
 ///
@@ -46,12 +61,44 @@ inline constexpr std::string_view trigger_list_view = "triggers";
 [[nodiscard]] auto describe_in_full(std::string_view heading, const events::trigger& entry,
                                     std::span<const capabilities::persona_name> personas = {}) -> std::string;
 
-/// One page of the list, with its ◀ / ▶ row.
+/// Everything about one trigger, laid out a property a line, for its own
+/// page: what sets it off, how it answers and who answers, its cooldown,
+/// chance and switches, how its answers are posted, and its responses,
+/// prompt or question in full. Long responses are cut, saying how many were
+/// left out, so the page fits in a message with `budget` characters.
+[[nodiscard]] auto describe_card(const events::trigger& entry, std::span<const capabilities::persona_name> personas = {},
+                                 std::size_t budget = 1800) -> std::string;
+
+/// One page of `/trigger list`: one trigger, in full, with a menu to jump to
+/// another and its ◀ / ▶ row. `page` is the trigger's place in the list.
 ///
 /// Shared by the command and the button handler, so a page reached by paging
 /// is built the same way as the first one. `model` names the personas, and
 /// is null without the language model.
 [[nodiscard]] auto render_trigger_list(const events::trigger_store& store, dpp::snowflake guild_id, int page,
+                                       const capabilities::model_replies* model = nullptr) -> dpp::message;
+
+/// A trigger as the `id` option's autocomplete names it, in Discord's 100
+/// characters: "7 · 420 · whole word · 2 responses", "12 · LatiBot
+/// addressed · the model · off".
+[[nodiscard]] auto id_choice_label(const events::trigger& entry) -> std::string;
+
+/// What the editing pages are showing, besides the page.
+struct card_state {
+    /// A trigger to show, wherever it now is in the list: one just added, or
+    /// changed. 0 shows the page asked for.
+    std::int64_t follow = 0;
+
+    /// Swaps the trigger's buttons for a confirmation of its deletion.
+    bool confirming_delete = false;
+
+    /// A line under the trigger saying what the last action came to.
+    std::string_view note{};
+};
+
+/// One page of `/trigger edit` given no id: the list's page with the panel's
+/// buttons for the trigger on it, Edit, the switches and Delete, and Add.
+[[nodiscard]] auto render_trigger_card(const events::trigger_store& store, dpp::snowflake guild_id, int page, const card_state& state = {},
                                        const capabilities::model_replies* model = nullptr) -> dpp::message;
 
 // --------------------------------------------------------------------------
@@ -136,9 +183,10 @@ struct form_outcome {
 
 /// The add or edit modal, pre-filled when editing, with its kind's fields.
 /// `entry` is null for add, and then `kind` says which kind to add. `view`
-/// is the panel's form, or the command's.
+/// is the panel's form, or the command's. `card` is for a form opened from
+/// the editing pages, which saving brings back up showing the trigger.
 [[nodiscard]] auto trigger_form(int page, const events::trigger* entry, events::trigger_kind kind = events::trigger_kind::responses,
-                                std::string_view view = trigger_form_view) -> dpp::interaction_modal_response;
+                                std::string_view view = trigger_form_view, bool card = false) -> dpp::interaction_modal_response;
 
 /// The panel's buttons, menus and forms, and the list's paging.
 ///
@@ -159,9 +207,10 @@ public:
 private:
     auto toggle(const dpp::interaction_create_t& event, std::int64_t id, trigger_toggle change) -> void;
 
-    /// The panel as it now is, with `note` under the list.
+    /// The panel as it now is, with `note` under the list; or with `card`,
+    /// the editing page, showing `selected`.
     [[nodiscard]] auto render(dpp::snowflake guild, int page, std::int64_t selected = 0, bool confirming_delete = false,
-                              std::string_view note = {}) const -> dpp::message;
+                              std::string_view note = {}, bool card = false) const -> dpp::message;
 
     events::trigger_store* store_;
     const capabilities::model_replies* model_;
@@ -186,6 +235,10 @@ private:
     auto remove(const dpp::slashcommand_t& event) -> dpp::task<void>;
     auto list(const dpp::slashcommand_t& event, int page) -> dpp::task<void>;
     auto panel(const dpp::slashcommand_t& event) -> dpp::task<void>;
+
+    /// Completes `id` with this server's triggers: each one's id, with what
+    /// sets it off and how it answers, matching what was typed against both.
+    auto complete_id(const dpp::autocomplete_t& event, std::string_view typed) const -> void;
 
     /// Sets who answers a model trigger from the `persona` option, if given.
     /// Why not, when it names nobody.

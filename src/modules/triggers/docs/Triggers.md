@@ -107,9 +107,9 @@ triggers (§2.8), which can be turned off but never removed.
 | Subcommand | Does |
 |---|---|
 | `add [pattern] (responses, prompt or question) [chance] [persona] [when] [mode] [cooldown] [bots] [reply] [silent] [previews]` | Adds a trigger and answers with its line and every response |
-| `edit id [any of those but when] [enabled]` | Changes only what is given, so fixing a cooldown does not mean retyping the responses. Responses, a prompt or a question also change which kind it is, except for a built-in one. Given only the id, it opens the form, holding the trigger as it is |
+| `edit [id] [any of those but when] [enabled]` | Changes only what is given, so fixing a cooldown does not mean retyping the responses. Responses, a prompt or a question also change which kind it is, except for a built-in one. Given only the id, it opens the form, holding the trigger as it is. Given nothing, it opens the list's pages with the panel's buttons on each: Edit, the switches, Delete and Add |
 | `remove id` | Deletes it and its responses; a built-in one is refused, and turned off with `edit enabled:false` instead |
-| `list` | Eight a page, with ◀ / ▶ |
+| `list` | One trigger a page, everything about it, with ◀ / ▶ and a menu to jump to another |
 | `panel` | The list with editing attached |
 
 Manage Messages by default, for both kinds, and every answer is private. A
@@ -120,7 +120,19 @@ refused, since it would match everything, and so are responses that parse
 to nothing, since a trigger that matches and has nothing to say is worse
 than none, and a trigger given both responses and a prompt.
 
-A list line reads `` `4` **420** (whole word, 30s) -> 2 responses``, or for
+`id` is text, completed as it is typed from the server's triggers, each
+named by its number, pattern and kind (`7 · 420 · whole word · 2
+responses`); what was typed is matched against the number and the pattern.
+A pattern typed out in full that only one trigger has is taken for it.
+
+A list page lays a trigger out a property a line: what sets it off, how it
+answers and who answers, its chance, its cooldown, on or off and whether it
+answers bots, how its answers are posted, then its question, prompt or
+responses in full, each response with its share of the picks when they are
+not all as likely. Responses too long for one message are cut, saying how
+many more there are.
+
+The panel's line, and what `add` and `edit` answer with, reads `` `4` **420** (whole word, 30s) -> 2 responses``, or for
 one that asks the model `` `9` **pizza** (whole word, 300s, 50%, as Claude) -> asks the model: Defend pineapple on it.``,
 with the whole prompt. It adds `disabled`, `answers bots`, `replies`,
 `notifies` or `no previews` only where a trigger differs from the default,
@@ -315,7 +327,11 @@ silent.
 trigger travel in each component's `custom_id` (views `trigpanel`,
 `trigpick`, `trigedit`, `trigdel`, `trigyes`, `trigadd`, `trigaddmodel`,
 `trigform`, `trigonoff`, `trigbots`, `trigsilent`, `trigprev`, `trigreply`,
-and `triggers` for the list's pages). `trigaddmodel` carries which kind to
+and `triggers` for the list's pages, one trigger each). `trigcard` is those
+pages with the panel's buttons, which `/trigger edit` opens given nothing, and
+`trigjump` their menu; the panel's buttons are shared, and an argument that
+starts with `c` (`c7`) says the button is on those pages, so it re-renders
+them rather than the panel. `trigaddmodel` carries which kind to
 add, a model trigger or an analysis, and the form's argument carries the
 kind of a new one, so it knows which fields came back. `trigcmdform` is the
 same form opened by `/trigger edit`, which answers privately, since there is
@@ -340,6 +356,7 @@ characters, so a long pattern cannot break the panel for the whole server.
 | 2026-10-29 | A persona's removal leaves its triggers, answered by nobody | The owner's choice. The llm module cannot reach this module's table, and a hook for one tidy-up is more than it is worth |
 | 2026-10-29 | `reply` per trigger: a Discord reply or a plain post; off for responses, on for the model | The owner's request. Each kind keeps what it did before |
 | 2026-10-29 | `/trigger edit` with only the id opens the form | A command's options cannot start out filled in |
+| 2026-11-03 | `/trigger list` shows one trigger a page, in full; `/trigger edit` with nothing pages them with the panel's buttons; `id` is text, completed from the server's triggers | The owner's request. Eight lines a page left out most of what a trigger is; a number nobody remembers is a worse way to pick one than its pattern |
 | 2026-10-29 | An **analysis** kind: words matched first, then the check model's yes or no on the trigger's question, then the model answers | The owner's design. The words keep the check from running on every message; the check is the same cheap call conversation mode makes |
 | 2026-10-29 | Being addressed and replied to are conditions; LatiBot's own answering becomes built-in triggers, and the model hands its decisions over at startup | The owner's choice: every answer through a trigger. Conversation mode stays the model's, since it has no word to match. Without the triggers module the model keeps deciding, so neither needs the other |
 | 2026-10-29 | Built-ins can be turned off and edited, never removed | The owner's choice. A server can always turn LatiBot back on |

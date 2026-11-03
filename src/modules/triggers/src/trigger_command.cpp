@@ -76,6 +76,29 @@ auto given_options(const dpp::slashcommand_t& event) -> std::size_t {
     return options->size();
 }
 
+/// What the `id` option names. Its number, as autocomplete fills it in, with
+/// or without a "#"; or a pattern typed out in full that only one trigger
+/// here has. Nothing when it names none, or was not given.
+auto chosen_id(const dpp::slashcommand_t& event, const events::trigger_store& store) -> std::optional<std::int64_t> {
+    const std::string typed(util::trim(string_option(event, "id")));
+    // A command registered before the id was text sends a number.
+    if (typed.empty()) return int_option(event, "id");
+
+    std::string_view digits = typed;
+    if (digits.starts_with('#')) digits.remove_prefix(1);
+    std::int64_t id = 0;
+    const auto [stop, error] = std::from_chars(digits.data(), digits.data() + digits.size(), id);
+    if (error == std::errc{} && stop == digits.data() + digits.size() && id > 0) return id;
+
+    std::optional<std::int64_t> found;
+    for (const events::trigger& entry : store.for_guild(event.command.guild_id)) {
+        if (entry.condition != events::trigger_condition::text || !util::equals_ignoring_case(entry.pattern, typed)) continue;
+        if (found) return std::nullopt;
+        found = entry.id;
+    }
+    return found;
+}
+
 /// Who answers a model trigger, as its line says: nothing for LatiBot.
 auto answered_by(const events::trigger& entry, std::span<const capabilities::persona_name> personas) -> std::string {
     if (entry.persona_id == 0) return {};
@@ -190,31 +213,267 @@ auto describe_in_full(std::string_view heading, const events::trigger& entry, st
     return util::truncate(text, message_limit);
 }
 
-auto render_trigger_list(const events::trigger_store& store, dpp::snowflake guild_id, int page, const capabilities::model_replies* model)
-    -> dpp::message {
-    const std::vector<events::trigger> all = store.for_guild(guild_id);
-    const int current = ui::clamp_page(page, all.size(), triggers_per_page);
-    const ui::page_range window = ui::range_for(current, all.size(), triggers_per_page);
+namespace {
 
-    std::string body;
-    if (all.empty()) {
-        body = "No triggers here yet. Add one with `/trigger add`.";
-    } else {
-        const std::vector<capabilities::persona_name> personas =
-            model == nullptr ? std::vector<capabilities::persona_name>{} : model->personas(guild_id);
-        std::vector<std::string> lines;
-        for (std::size_t index = window.begin; index < window.end; ++index) {
-            lines.push_back(describe(all[index], personas));
-        }
-        body += util::fit_lines(lines, lines_budget);
-        body += std::format("\n_{}_", ui::page_label(current, all.size(), triggers_per_page));
+/// Who answers a trigger that asks the model, by name.
+auto answerer_name(const events::trigger& entry, std::span<const capabilities::persona_name> personas) -> std::string {
+    if (entry.persona_id == 0) return "LatiBot";
+    const auto found = std::ranges::find(personas, entry.persona_id, &capabilities::persona_name::id);
+    if (found == personas.end()) return "a persona that is gone";
+    return found->enabled ? found->name : std::format("{} (off)", found->name);
+}
+
+/// A pattern exactly as typed, as code, so markdown in it shows as itself.
+/// One with a backtick in it needs the doubled kind, with spaces inside.
+auto as_code(std::string_view text) -> std::string {
+    return text.contains('`') ? std::format("`` {} ``", text) : std::format("`{}`", text);
+}
+
+/// Free text as a block quote, every line of it.
+auto block_quote(std::string_view text) -> std::string {
+    std::string block;
+    for (const std::string_view line : util::lines(util::trim(text))) {
+        if (!block.empty()) block.push_back('\n');
+        block += std::format("> {}", line);
+    }
+    return block;
+}
+
+/// How its answers are posted, or nothing for one answered through a
+/// persona's webhook, which has no choices.
+auto posting(const events::trigger& entry, std::span<const capabilities::persona_name> personas) -> std::string {
+    if (entry.asks_model() && entry.persona_id != 0) {
+        return std::format("as {}, through its webhook, which cannot reply", answerer_name(entry, personas));
+    }
+    std::string line = entry.reply ? "as a reply to the message" : "as a plain post";
+    if (entry.asks_model()) return line;
+    line += (entry.message_flags & dpp::m_suppress_notifications) != 0 ? " · silently" : " · with notifications";
+    line += (entry.message_flags & dpp::m_suppress_embeds) != 0 ? " · link previews hidden" : " · link previews shown";
+    return line;
+}
+
+} // namespace
+
+auto describe_card(const events::trigger& entry, std::span<const capabilities::persona_name> personas, std::size_t budget) -> std::string {
+    const events::trigger_kind kind = entry.kind();
+    std::vector<std::string> lines;
+    lines.push_back(std::format("### Trigger {}{}", entry.id, entry.enabled ? "" : " · off"));
+
+    switch (entry.condition) {
+    case events::trigger_condition::text:
+        lines.push_back(std::format("**When** a message matches {} ({})", as_code(entry.pattern), util::mode_label(entry.mode)));
+        break;
+    case events::trigger_condition::addressed:
+        lines.push_back("**When** LatiBot is @mentioned or named first");
+        break;
+    case events::trigger_condition::reply:
+        lines.push_back(std::format("**When** someone replies to {}", answerer_name(entry, personas)));
+        break;
     }
 
-    dpp::message reply(body);
+    switch (kind) {
+    case events::trigger_kind::responses:
+        lines.push_back(
+            std::format("**Answers with** one of its {} response{}", entry.responses.size(), entry.responses.size() == 1 ? "" : "s"));
+        break;
+    case events::trigger_kind::model:
+        lines.push_back(std::format("**Answers with** the model, as {}", answerer_name(entry, personas)));
+        break;
+    case events::trigger_kind::analysis:
+        lines.push_back(std::format("**Answers with** the model, as {}, once the check model says yes", answerer_name(entry, personas)));
+        break;
+    }
+    if (kind == events::trigger_kind::model && entry.condition == events::trigger_condition::text) {
+        lines.push_back(std::format("**Chance** {}% of matches", percent(entry.chance)));
+    }
+    lines.push_back(entry.cooldown.count() == 0 ? std::string("**Cooldown** none")
+                                                : std::format("**Cooldown** {}s in each channel", entry.cooldown.count()));
+    lines.push_back(
+        std::format("**State** {} · {}", entry.enabled ? "on" : "off", entry.respond_to_bots ? "answers bots" : "ignores bots"));
+    lines.push_back(std::format("**Posting** {}", posting(entry, personas)));
+    if (!entry.builtin.empty()) lines.push_back("-# Built in: it can be turned off and edited, never removed.");
 
-    const auto row = ui::controls({.view = std::string(trigger_list_view), .page = current, .argument = {}}, all.size(), triggers_per_page);
-    if (row) reply.add_component(*row);
+    if (!entry.question.empty()) lines.push_back(std::format("**The check model is asked**\n{}", block_quote(entry.question)));
+    if (!entry.prompt.empty()) {
+        lines.push_back(std::format("**{}**\n{}",
+                                    kind == events::trigger_kind::model && entry.condition == events::trigger_condition::text
+                                        ? "What the model says about it"
+                                        : "What the model keeps in mind",
+                                    block_quote(entry.prompt)));
+    }
+
+    std::string text;
+    for (const std::string& line : lines) {
+        if (!text.empty()) text.push_back('\n');
+        text += line;
+    }
+    if (kind != events::trigger_kind::responses || entry.responses.empty()) return util::truncate(text, budget);
+
+    // Each response's share of the picks, when they are not all as likely.
+    int total_weight = 0;
+    bool weighted = false;
+    for (const events::weighted_response& option : entry.responses) {
+        total_weight += std::max(option.weight, 0);
+        weighted = weighted || option.weight != entry.responses.front().weight;
+    }
+
+    text += "\n**Responses**";
+    // Room for the line that says how many were left out.
+    constexpr std::size_t more_line = 40;
+    for (std::size_t index = 0; index < entry.responses.size(); ++index) {
+        const events::weighted_response& option = entry.responses[index];
+        const std::string share =
+            weighted ? std::format("`{:.0f}%` ", total_weight == 0 ? 0.0 : 100.0 * std::max(option.weight, 0) / total_weight) : "";
+        const std::string line = std::format("\n- {}{}", share, option.text);
+
+        const std::size_t used = util::character_count(text);
+        const bool last = index + 1 == entry.responses.size();
+        const std::size_t room = budget > used + (last ? 0 : more_line) ? budget - used - (last ? 0 : more_line) : 0;
+        if (util::character_count(line) <= room) {
+            text += line;
+            continue;
+        }
+        // The first is shown cut rather than not at all, so a trigger with
+        // one long response still shows how it starts.
+        if (index == 0 && room > 20) {
+            text += util::truncate(line, room);
+            if (last) break;
+            ++index;
+        }
+        const std::size_t left = entry.responses.size() - index;
+        if (left > 0) text += std::format("\n-# …and {} more; Edit shows them all", left);
+        break;
+    }
+    return util::truncate(text, budget);
+}
+
+auto id_choice_label(const events::trigger& entry) -> std::string {
+    std::string what;
+    switch (entry.condition) {
+    case events::trigger_condition::text:
+        what = std::format("{} · {}", util::truncate(entry.pattern, 50), util::mode_label(entry.mode));
+        break;
+    case events::trigger_condition::addressed:
+        what = "LatiBot addressed";
+        break;
+    case events::trigger_condition::reply:
+        what = "a reply";
+        break;
+    }
+    std::string how;
+    switch (entry.kind()) {
+    case events::trigger_kind::responses:
+        how = std::format("{} response{}", entry.responses.size(), entry.responses.size() == 1 ? "" : "s");
+        break;
+    case events::trigger_kind::model:
+        how = "the model";
+        break;
+    case events::trigger_kind::analysis:
+        how = "an analysis";
+        break;
+    }
+    return util::truncate(std::format("{} · {} · {}{}", entry.id, what, how, entry.enabled ? "" : " · off"), select_option_limit);
+}
+
+namespace {
+
+/// The menu that jumps to another trigger's page: the 25 nearest the one
+/// shown, since a menu holds no more.
+auto jump_menu(std::span<const events::trigger> all, std::size_t current, bool card) -> std::optional<dpp::component> {
+    const auto id = ui::encode({.view = std::string(trigger_jump_view),
+                                .page = static_cast<int>(current),
+                                .argument = card ? std::string(1, card_mark) : std::string{}});
+    if (all.size() < 2 || !id) return std::nullopt;
+
+    constexpr std::size_t shown = 25;
+    const std::size_t first = all.size() <= shown ? 0 : std::min(current > shown / 2 ? current - shown / 2 : 0, all.size() - shown);
+    const std::size_t last = std::min(first + shown, all.size());
+
+    dpp::component menu;
+    menu.set_type(dpp::cot_selectmenu).set_placeholder("Jump to a trigger").set_id(*id);
+    for (std::size_t index = first; index < last; ++index) {
+        const events::trigger& entry = all[index];
+        menu.add_select_option(dpp::select_option(id_choice_label(entry), std::to_string(entry.id),
+                                                  util::truncate(std::format("{} of {}", index + 1, all.size()), select_option_limit))
+                                   .set_default(index == current));
+    }
+
+    dpp::component row;
+    row.set_type(dpp::cot_action_row).add_component(menu);
+    return row;
+}
+
+auto button(dpp::component_style style, std::string_view label, const std::string& id) -> dpp::component {
+    return dpp::component().set_type(dpp::cot_button).set_style(style).set_label(std::string(label)).set_id(id);
+}
+
+/// A button's argument for `id`, marked when it is on the editing pages.
+auto carried(std::int64_t id, bool card) -> std::string {
+    return card ? std::format("{}{}", card_mark, id) : std::to_string(id);
+}
+
+auto selection_row(std::span<const events::trigger> page_of, int page, std::int64_t selected, bool confirming_delete, bool card = false)
+    -> std::optional<dpp::component>;
+auto reply_options_row(std::span<const events::trigger> page_of, int page, std::int64_t selected, bool confirming_delete, bool card = false)
+    -> std::optional<dpp::component>;
+auto footer_row(int page, std::size_t total, bool with_model, bool card = false) -> std::optional<dpp::component>;
+
+/// One trigger's page, for the list and, `editing`, for `/trigger edit`.
+auto card_page(const events::trigger_store& store, dpp::snowflake guild_id, int page, const card_state& state,
+               const capabilities::model_replies* model, bool editing) -> dpp::message {
+    const std::vector<events::trigger> all = store.for_guild(guild_id);
+    int current = ui::clamp_page(page, all.size(), 1);
+    if (state.follow != 0) {
+        if (const auto found = std::ranges::find(all, state.follow, &events::trigger::id); found != all.end()) {
+            current = static_cast<int>(found - all.begin());
+        }
+    }
+
+    if (all.empty()) {
+        std::string body = editing ? "No triggers here yet. **Add** one below." : "No triggers here yet. Add one with `/trigger add`.";
+        if (!state.note.empty()) body += std::format("\n-# {}", util::truncate(state.note, note_limit));
+        dpp::message reply(body);
+        if (editing) {
+            if (const auto footer = footer_row(0, 0, model != nullptr, true)) reply.add_component(*footer);
+        }
+        return reply;
+    }
+
+    const auto index = static_cast<std::size_t>(current);
+    const events::trigger& entry = all[index];
+    const std::vector<capabilities::persona_name> personas =
+        model == nullptr ? std::vector<capabilities::persona_name>{} : model->personas(guild_id);
+
+    std::string body = describe_card(entry, personas);
+    body += std::format("\n-# Trigger {} of {}", index + 1, all.size());
+    if (!state.note.empty()) body += std::format("\n-# {}", util::truncate(state.note, note_limit));
+    dpp::message reply(util::truncate(body, message_limit));
+
+    if (const auto menu = jump_menu(all, index, editing)) reply.add_component(*menu);
+    if (!editing) {
+        if (const auto row = ui::controls({.view = std::string(trigger_list_view), .page = current, .argument = {}}, all.size(), 1)) {
+            reply.add_component(*row);
+        }
+        return reply;
+    }
+
+    const std::span<const events::trigger> shown(&entry, 1);
+    if (const auto row = selection_row(shown, current, entry.id, state.confirming_delete, true)) reply.add_component(*row);
+    if (const auto row = reply_options_row(shown, current, entry.id, state.confirming_delete, true)) reply.add_component(*row);
+    if (const auto footer = footer_row(current, all.size(), model != nullptr, true)) reply.add_component(*footer);
     return reply;
+}
+
+} // namespace
+
+auto render_trigger_list(const events::trigger_store& store, dpp::snowflake guild_id, int page, const capabilities::model_replies* model)
+    -> dpp::message {
+    return card_page(store, guild_id, page, {}, model, false);
+}
+
+auto render_trigger_card(const events::trigger_store& store, dpp::snowflake guild_id, int page, const card_state& state,
+                         const capabilities::model_replies* model) -> dpp::message {
+    return card_page(store, guild_id, page, state, model, true);
 }
 
 // --------------------------------------------------------------------------
@@ -289,8 +548,12 @@ auto trigger_command::build(const std::string& name, dpp::snowflake application_
                                        "Answer as a reply to the message. Off by default; on for the model's answers.", false));
     add_message_options(add);
 
-    dpp::command_option edit(dpp::co_sub_command, "edit", "Change a trigger. Given only the id, it opens in a form.");
-    edit.add_option(dpp::command_option(dpp::co_integer, "id", "From /trigger list.", true).set_min_value(1));
+    // The id is text, completed from the server's triggers, so it can be
+    // found by typing its pattern as well as its number.
+    dpp::command_option edit(dpp::co_sub_command, "edit", "Change a trigger. Only the id opens a form; nothing pages through them all.");
+    edit.add_option(dpp::command_option(dpp::co_string, "id", "Which trigger. Type its number or pattern.", false)
+                        .set_max_length(pattern_length_limit)
+                        .set_auto_complete(true));
     edit.add_option(dpp::command_option(dpp::co_string, "pattern", "New text to look for.", false).set_max_length(pattern_length_limit));
     edit.add_option(
         dpp::command_option(dpp::co_string, "responses", "Replaces every response.", false).set_max_length(responses_length_limit));
@@ -304,7 +567,9 @@ auto trigger_command::build(const std::string& name, dpp::snowflake application_
     add_message_options(edit);
 
     dpp::command_option remove(dpp::co_sub_command, "remove", "Delete a trigger. A built-in one can only be turned off.");
-    remove.add_option(dpp::command_option(dpp::co_integer, "id", "From /trigger list.", true).set_min_value(1));
+    remove.add_option(dpp::command_option(dpp::co_string, "id", "Which trigger. Type its number or pattern.", true)
+                          .set_max_length(pattern_length_limit)
+                          .set_auto_complete(true));
 
     const dpp::command_option list(dpp::co_sub_command, "list", "Show this server's triggers.");
     const dpp::command_option panel(dpp::co_sub_command, "panel", "Open the trigger panel.");
@@ -335,11 +600,43 @@ auto trigger_command::execute(const dpp::slashcommand_t& event) -> dpp::task<voi
     }
 }
 
+auto trigger_command::complete_id(const dpp::autocomplete_t& event, std::string_view typed) const -> void {
+    const dpp::snowflake guild = event.command.guild_id;
+    events::ensure_builtins(*store_, model_, guild);
+    const std::string wanted = util::to_lower(util::trim(typed));
+
+    // Discord shows at most 25: those whose number starts with what was
+    // typed first, then those whose pattern or description has it.
+    std::vector<const events::trigger*> by_number;
+    std::vector<const events::trigger*> by_text;
+    const std::vector<events::trigger> all = store_->for_guild(guild);
+    for (const events::trigger& entry : all) {
+        if (wanted.empty() || std::to_string(entry.id).starts_with(wanted)) {
+            by_number.push_back(&entry);
+        } else if (util::to_lower(entry.pattern).contains(wanted) || util::to_lower(id_choice_label(entry)).contains(wanted)) {
+            by_text.push_back(&entry);
+        }
+    }
+    by_number.insert(by_number.end(), by_text.begin(), by_text.end());
+
+    dpp::interaction_response reply(dpp::ir_autocomplete_reply);
+    for (std::size_t index = 0; index < by_number.size() && index < 25; ++index) {
+        reply.add_autocomplete_choice(dpp::command_option_choice(id_choice_label(*by_number[index]), std::to_string(by_number[index]->id)));
+    }
+    event.owner->interaction_response_create(event.command.id, event.command.token, reply);
+}
+
 auto trigger_command::autocomplete(const dpp::autocomplete_t& event) const -> void {
     const dpp::command_option* focused = focused_option(event.options);
-    if (focused == nullptr || event.owner == nullptr || focused->name != "persona" || model_ == nullptr) return;
+    if (focused == nullptr || event.owner == nullptr) return;
 
     const auto* typed = std::get_if<std::string>(&focused->value);
+    if (focused->name == "id") {
+        complete_id(event, typed == nullptr ? std::string_view{} : std::string_view(*typed));
+        return;
+    }
+    if (focused->name != "persona" || model_ == nullptr) return;
+
     const std::string wanted = typed == nullptr ? std::string{} : util::to_lower(util::trim(*typed));
     std::vector<std::string> names{std::string(latibot_choice)};
     for (const capabilities::persona_name& who : model_->personas(event.command.guild_id)) {
@@ -434,9 +731,19 @@ auto trigger_command::add(const dpp::slashcommand_t& event) -> dpp::task<void> {
 }
 
 auto trigger_command::edit(const dpp::slashcommand_t& event) -> dpp::task<void> {
-    const auto id = int_option(event, "id");
+    // Given nothing at all, it pages through every trigger with the panel's
+    // buttons on each (src/modules/triggers/docs/Triggers.md §2.4).
+    if (given_options(event) == 0) {
+        events::ensure_builtins(*store_, model_, event.command.guild_id);
+        co_await event.co_reply(result(event, render_trigger_card(*store_, event.command.guild_id, 0, {}, model_)));
+        co_return;
+    }
+
+    const auto id = chosen_id(event, *store_);
     if (!id) {
-        co_await event.co_reply(refusal(event, "which trigger? run `/trigger list` for the ids"));
+        co_await event.co_reply(refusal(event, string_option(event, "id").empty()
+                                                   ? "which trigger? pick one in `id`, or give nothing to page through them all"
+                                                   : "no trigger here matches that; pick one from the list `id` shows"));
         co_return;
     }
 
@@ -521,9 +828,9 @@ auto trigger_command::edit(const dpp::slashcommand_t& event) -> dpp::task<void> 
 }
 
 auto trigger_command::remove(const dpp::slashcommand_t& event) -> dpp::task<void> {
-    const auto id = int_option(event, "id");
+    const auto id = chosen_id(event, *store_);
     if (!id) {
-        co_await event.co_reply(refusal(event, "which trigger? run `/trigger list` for the ids"));
+        co_await event.co_reply(refusal(event, "no trigger here matches that; pick one from the list `id` shows"));
         co_return;
     }
 
@@ -627,10 +934,6 @@ auto apply_form(events::trigger& entry, const form_fields& fields) -> form_outco
 
 namespace {
 
-auto button(dpp::component_style style, std::string_view label, const std::string& id) -> dpp::component {
-    return dpp::component().set_type(dpp::cot_button).set_style(style).set_label(std::string(label)).set_id(id);
-}
-
 /// The menu naming the triggers on this page, so its labels always match the
 /// lines above it.
 auto pick_menu(std::span<const events::trigger> page_of, int page, std::int64_t selected) -> std::optional<dpp::component> {
@@ -658,11 +961,11 @@ auto pick_menu(std::span<const events::trigger> page_of, int page, std::int64_t 
 /// Confirming happens in the panel itself rather than in a second message, so
 /// there is nothing left behind if it is ignored
 /// (src/modules/triggers/docs/Triggers.md §2.5).
-auto selection_row(std::span<const events::trigger> page_of, int page, std::int64_t selected, bool confirming_delete)
+auto selection_row(std::span<const events::trigger> page_of, int page, std::int64_t selected, bool confirming_delete, bool card)
     -> std::optional<dpp::component> {
     if (selected == 0) return std::nullopt;
 
-    const std::string chosen = std::to_string(selected);
+    const std::string chosen = carried(selected, card);
     dpp::component row;
     row.set_type(dpp::cot_action_row);
 
@@ -670,11 +973,12 @@ auto selection_row(std::span<const events::trigger> page_of, int page, std::int6
         // Cancel carries the trigger, which puts it back as it was, picked.
         // Without it, Cancel would be the same panel state as ◀ on the first
         // page or ▶ on the last, and Discord refuses a message that has one
-        // custom_id twice.
+        // custom_id twice. On the editing pages it is followed to its page.
         const auto yes = ui::encode({.view = std::string(trigger_confirm_view), .page = page, .argument = chosen});
-        const auto no = ui::encode({.view = std::string(trigger_panel_view), .page = page, .argument = chosen});
+        const auto no = ui::encode(
+            {.view = std::string(card ? trigger_card_view : trigger_panel_view), .page = page, .argument = std::to_string(selected)});
         if (!yes || !no) return std::nullopt;
-        row.add_component(button(dpp::cos_danger, std::format("Delete {}", chosen), *yes));
+        row.add_component(button(dpp::cos_danger, std::format("Delete {}", selected), *yes));
         row.add_component(button(dpp::cos_secondary, "Cancel", *no));
         return row;
     }
@@ -740,12 +1044,12 @@ constexpr std::array<std::pair<std::string_view, trigger_toggle>, 5> toggles{{
 /// A persona's answers are never replies, which a webhook cannot post, and
 /// the model's are posted as it posts them, so one answered by a persona has
 /// none of these.
-auto reply_options_row(std::span<const events::trigger> page_of, int page, std::int64_t selected, bool confirming_delete)
+auto reply_options_row(std::span<const events::trigger> page_of, int page, std::int64_t selected, bool confirming_delete, bool card)
     -> std::optional<dpp::component> {
     const auto found = std::ranges::find(page_of, selected, &events::trigger::id);
     if (selected == 0 || confirming_delete || found == page_of.end()) return std::nullopt;
 
-    const std::string chosen = std::to_string(selected);
+    const std::string chosen = carried(selected, card);
     dpp::component row;
     row.set_type(dpp::cot_action_row);
 
@@ -771,23 +1075,25 @@ auto reply_options_row(std::span<const events::trigger> page_of, int page, std::
 ///
 /// They share a row because a message has five at most, and the select menu,
 /// the selection row and the reply options already take three.
-auto footer_row(int page, std::size_t total, bool with_model) -> std::optional<dpp::component> {
+auto footer_row(int page, std::size_t total, bool with_model, bool card) -> std::optional<dpp::component> {
     dpp::component row;
     row.set_type(dpp::cot_action_row);
 
-    if (const auto add = ui::encode({.view = std::string(trigger_add_view), .page = page, .argument = {}})) {
+    const std::string mark = card ? std::string(1, card_mark) : std::string{};
+    if (const auto add = ui::encode({.view = std::string(trigger_add_view), .page = page, .argument = mark})) {
         row.add_component(button(dpp::cos_success, "Add", *add));
     }
     if (with_model) {
-        if (const auto add = ui::encode({.view = std::string(trigger_add_model_view), .page = page, .argument = "model"})) {
+        if (const auto add = ui::encode({.view = std::string(trigger_add_model_view), .page = page, .argument = mark + "model"})) {
             row.add_component(button(dpp::cos_success, "Add for the model", *add));
         }
-        if (const auto add = ui::encode({.view = std::string(trigger_add_model_view), .page = page, .argument = "analysis"})) {
+        if (const auto add = ui::encode({.view = std::string(trigger_add_model_view), .page = page, .argument = mark + "analysis"})) {
             row.add_component(button(dpp::cos_success, "Add an analysis", *add));
         }
     }
-    if (const auto paging =
-            ui::controls({.view = std::string(trigger_panel_view), .page = page, .argument = {}}, total, triggers_per_page)) {
+    // The editing pages page one trigger at a time.
+    if (const auto paging = ui::controls({.view = std::string(card ? trigger_card_view : trigger_panel_view), .page = page, .argument = {}},
+                                         total, card ? 1 : triggers_per_page)) {
         for (const dpp::component& one : paging->components) {
             row.add_component(one);
         }
@@ -847,7 +1153,7 @@ auto render_trigger_panel(const events::trigger_store& store, dpp::snowflake gui
     return reply;
 }
 
-auto trigger_form(int page, const events::trigger* entry, events::trigger_kind kind, std::string_view view)
+auto trigger_form(int page, const events::trigger* entry, events::trigger_kind kind, std::string_view view, bool card)
     -> dpp::interaction_modal_response {
     // A new trigger's kind rides in the argument where an existing one's id
     // does, so the form knows which fields came back.
@@ -855,6 +1161,7 @@ auto trigger_form(int page, const events::trigger* entry, events::trigger_kind k
     std::string argument = entry == nullptr ? "responses" : std::to_string(entry->id);
     if (entry == nullptr && kind == events::trigger_kind::model) argument = "model";
     if (entry == nullptr && kind == events::trigger_kind::analysis) argument = "analysis";
+    if (card) argument.insert(argument.begin(), card_mark);
     const auto custom_id = ui::encode({.view = std::string(view), .page = page, .argument = argument});
 
     std::string title = entry == nullptr ? "Add a trigger" : std::format("Edit trigger {}", entry->id);
@@ -931,13 +1238,29 @@ auto trigger_form(int page, const events::trigger* entry, events::trigger_kind k
 
 namespace {
 
-/// The trigger a button carries, or 0 when it carries none.
-auto argument_id(const ui::page_state& state) -> std::int64_t {
+/// Whether a button or form is on the editing pages, and what it carries
+/// besides.
+struct carried_argument {
+    bool card = false;
+    std::string_view rest;
+};
+
+auto split_mark(std::string_view argument) -> carried_argument {
+    if (!argument.empty() && argument.front() == card_mark) return {.card = true, .rest = argument.substr(1)};
+    return {.card = false, .rest = argument};
+}
+
+auto parse_id(std::string_view text) -> std::int64_t {
     std::int64_t id = 0;
-    const char* begin = state.argument.data();
-    const char* end = begin + state.argument.size();
+    const char* begin = text.data();
+    const char* end = begin + text.size();
     const auto [stop, error] = std::from_chars(begin, end, id);
     return error == std::errc{} && stop == end ? id : 0;
+}
+
+/// The trigger a button carries, or 0 when it carries none.
+auto argument_id(const ui::page_state& state) -> std::int64_t {
+    return parse_id(split_mark(state.argument).rest);
 }
 
 auto field(const ui::form_values& fields, std::string_view name) -> std::string {
@@ -949,21 +1272,38 @@ auto field(const ui::form_values& fields, std::string_view name) -> std::string 
 
 trigger_panel::trigger_panel(events::trigger_store& store, const capabilities::model_replies* model) : store_(&store), model_(model) {}
 
-auto trigger_panel::render(dpp::snowflake guild, int page, std::int64_t selected, bool confirming_delete, std::string_view note) const
-    -> dpp::message {
+auto trigger_panel::render(dpp::snowflake guild, int page, std::int64_t selected, bool confirming_delete, std::string_view note,
+                           bool card) const -> dpp::message {
+    if (card) {
+        return render_trigger_card(*store_, guild, page, {.follow = selected, .confirming_delete = confirming_delete, .note = note},
+                                   model_);
+    }
     return render_trigger_panel(*store_, guild, page, selected, confirming_delete, note, model_);
 }
 
 auto trigger_panel::on_component(const dpp::interaction_create_t& event, const ui::page_state& state, const std::string& chosen) -> bool {
     // Buttons carry the trigger they act on in the argument. The select menu
-    // carries its choice in `chosen` instead, and is read below.
+    // carries its choice in `chosen` instead, and is read below. The panel
+    // and the editing pages share their buttons, which say which they are on.
     const dpp::snowflake guild = event.command.guild_id;
     const std::int64_t id = chosen.empty() ? argument_id(state) : 0;
+    const carried_argument argument = split_mark(state.argument);
+    const bool card = argument.card;
 
     // Paging, then picking, deleting, toggling, and the two forms. Every
     // branch but the forms re-renders the panel in place.
     if (state.view == trigger_list_view) {
         ui::update_panel(event, render_trigger_list(*store_, guild, state.page, model_));
+    } else if (state.view == trigger_card_view) {
+        // Paging carries no trigger; Cancel carries the one it was deleting.
+        ui::update_panel(event, render(guild, state.page, parse_id(state.argument), false, {}, true));
+    } else if (state.view == trigger_jump_view) {
+        const std::int64_t picked = parse_id(chosen);
+        if (card) {
+            ui::update_panel(event, render(guild, state.page, picked, false, {}, true));
+        } else {
+            ui::update_panel(event, card_page(*store_, guild, state.page, {.follow = picked}, model_, false));
+        }
     } else if (state.view == trigger_panel_view) {
         // Paging carries no trigger; Cancel carries the one it was deleting.
         ui::update_panel(event, render(guild, state.page, id));
@@ -973,36 +1313,40 @@ auto trigger_panel::on_component(const dpp::interaction_create_t& event, const u
         if (error != std::errc{} || stop != chosen.data() + chosen.size()) picked = 0;
         ui::update_panel(event, render(guild, state.page, picked));
     } else if (state.view == trigger_delete_view) {
-        ui::update_panel(event, render(guild, state.page, id, /*confirming_delete=*/true));
+        ui::update_panel(event, render(guild, state.page, id, /*confirming_delete=*/true, {}, card));
     } else if (state.view == trigger_confirm_view) {
         // Logged only when something went: a second press, or one from another
         // client, finds it already gone.
         if (const auto entry = store_->find(id, guild); entry && !entry->builtin.empty()) {
-            ui::update_panel(event, render(guild, state.page, id, false, "a built-in trigger stays; Disable turns it off"));
+            ui::update_panel(event, render(guild, state.page, id, false, "a built-in trigger stays; Disable turns it off", card));
             return true;
         }
+        std::string note;
         if (store_->remove(id, guild)) {
-            util::log().info("trigger {} removed from guild {} by {} from the panel", id, guild,
-                             describe_user(event.command.get_issuing_user()));
+            util::log().info("trigger {} removed from guild {} by {} from the {}", id, guild,
+                             describe_user(event.command.get_issuing_user()), card ? "editing pages" : "panel");
+            note = std::format("removed trigger `{}`", id);
         }
-        ui::update_panel(event, render(guild, state.page));
+        // The editing pages stay where they were, which is now the next one.
+        ui::update_panel(event, render(guild, state.page, 0, false, card ? std::string_view(note) : std::string_view{}, card));
     } else if (const trigger_toggle change = toggle_for(state.view)) {
         toggle(event, id, change);
-        ui::update_panel(event, render(guild, state.page, id));
+        ui::update_panel(event, render(guild, state.page, id, false, {}, card));
     } else if (state.view == trigger_add_view) {
-        event.dialog(trigger_form(state.page, nullptr));
+        event.dialog(trigger_form(state.page, nullptr, events::trigger_kind::responses, trigger_form_view, card));
     } else if (state.view == trigger_add_model_view) {
         if (model_ == nullptr) {
-            ui::update_panel(event, render(guild, state.page, 0, false, "the language model isn't built in"));
+            ui::update_panel(event, render(guild, state.page, 0, false, "the language model isn't built in", card));
             return true;
         }
-        event.dialog(
-            trigger_form(state.page, nullptr, state.argument == "analysis" ? events::trigger_kind::analysis : events::trigger_kind::model));
+        event.dialog(trigger_form(state.page, nullptr,
+                                  argument.rest == "analysis" ? events::trigger_kind::analysis : events::trigger_kind::model,
+                                  trigger_form_view, card));
     } else if (state.view == trigger_edit_view) {
         if (const auto entry = store_->find(id, guild)) {
-            event.dialog(trigger_form(state.page, &*entry));
+            event.dialog(trigger_form(state.page, &*entry, entry->kind(), trigger_form_view, card));
         } else {
-            ui::update_panel(event, render(guild, state.page, 0, false, "that trigger is gone"));
+            ui::update_panel(event, render(guild, state.page, 0, false, "that trigger is gone", card));
         }
     } else {
         return false;
@@ -1036,12 +1380,14 @@ auto trigger_panel::on_form(const dpp::form_submit_t& event, const ui::page_stat
 
     const dpp::snowflake guild = event.command.guild_id;
     const std::int64_t id = argument_id(state);
+    const carried_argument argument = split_mark(state.argument);
+    const bool card = argument.card;
     const user_label who = describe_user(event.command.get_issuing_user());
     const auto tell = [&](std::string_view text, std::int64_t selected) {
         if (from_command) {
             ui::answer_privately(event, text);
         } else {
-            ui::update_panel(event, render(guild, state.page, selected, false, text));
+            ui::update_panel(event, render(guild, state.page, selected, false, text, card));
         }
     };
 
@@ -1060,8 +1406,8 @@ auto trigger_panel::on_form(const dpp::form_submit_t& event, const ui::page_stat
     } else {
         entry.guild_id = guild;
         entry.cooldown = events::default_trigger_cooldown;
-        if (state.argument == "model") kind = events::trigger_kind::model;
-        if (state.argument == "analysis") kind = events::trigger_kind::analysis;
+        if (argument.rest == "model") kind = events::trigger_kind::model;
+        if (argument.rest == "analysis") kind = events::trigger_kind::analysis;
     }
 
     const ui::form_values values = ui::form_fields(event);
@@ -1102,7 +1448,7 @@ auto trigger_panel::on_form(const dpp::form_submit_t& event, const ui::page_stat
 
     entry.id = id == 0 ? store_->add(entry) : entry.id;
     util::log().info("trigger {} {} in guild {} by {} from {}: {}", entry.id, id == 0 ? "added" : "updated", guild, who,
-                     from_command ? "its form" : "the panel", describe(entry));
+                     from_command ? "its form" : (card ? "the editing pages" : "the panel"), describe(entry));
     if (from_command) {
         const std::vector<capabilities::persona_name> personas =
             model_ == nullptr ? std::vector<capabilities::persona_name>{} : model_->personas(guild);
@@ -1112,7 +1458,7 @@ auto trigger_panel::on_form(const dpp::form_submit_t& event, const ui::page_stat
         return true;
     }
     const std::string note = applied.note.empty() ? std::format("{} trigger `{}`", id == 0 ? "added" : "saved", entry.id) : applied.note;
-    ui::update_panel(event, render(guild, state.page, entry.id, false, note));
+    ui::update_panel(event, render(guild, state.page, entry.id, false, note, card));
     return true;
 }
 
