@@ -299,6 +299,23 @@ TEST_CASE("the model knows itself as LatiBot, whatever the bot's username", "[ll
     CHECK_FALSE(question.contains("LatiBot 2"));
 }
 
+TEST_CASE("an answer keeps what the model was sent, with aliases rather than names", "[llm][coro]") {
+    fixture test;
+    test.discord.message_pages.emplace_back(std::vector<dpp::message>{history_message(4999, alice, "Alice", "first")});
+    test.model.answer("hi there");
+
+    const auto report = test.answer(ask_from_alice("<@42> hello"));
+    REQUIRE(test.model.requests.size() == 1);
+    CHECK(report.sent.message_id == dpp::snowflake{5000});
+    CHECK(report.sent.transcript == test.model.requests[0].conversation.at(0).text);
+    CHECK(report.sent.instructions == test.model.requests[0].stable_system);
+    CHECK(report.sent.context == test.model.requests[0].varying_system);
+    CHECK(report.sent.earlier_messages == 1);
+    CHECK(report.sent.answer == "hi there");
+    CHECK_FALSE(report.sent.model.empty());
+    CHECK_FALSE(report.sent.transcript.contains("Alice"));
+}
+
 TEST_CASE("its name anywhere is checked first, and only with conversation mode on", "[llm][conversation]") {
     fixture test;
     const incoming_message message = from_alice("honestly latibot is pretty good at this");

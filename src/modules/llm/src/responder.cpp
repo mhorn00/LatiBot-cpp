@@ -168,6 +168,17 @@ auto responder::answer(llm::ask_llm ask) -> dpp::task<answer_report> {
     if (services_.allowed_tools) context.allowed = services_.allowed_tools(ask.guild_id, ask.persona_id);
 
     request call = build_request(ask, settings, *model, history, replied_to ? &*replied_to : nullptr, context, answering_as, cast);
+    // As it is sent, aliases and all, for whoever inspects the conversation.
+    report.sent = {.message_id = ask.message_id,
+                   .how = ask.how,
+                   .model = call.model,
+                   .at = context.now,
+                   .instructions = call.stable_system,
+                   .context = call.varying_system,
+                   .transcript = call.conversation.empty() ? std::string{} : call.conversation.front().text,
+                   .earlier_messages = history.size(),
+                   .answer = {},
+                   .tools_run = {}};
     util::log().trace(
         "llm: asking {} about message {}: {} character(s) of instructions, {} of memories and time, {} of conversation, "
         "{} tool(s), at most {} token(s) back",
@@ -190,6 +201,8 @@ auto responder::answer(llm::ask_llm ask) -> dpp::task<answer_report> {
 
     util::log().trace("llm: {} finished message {} after {} request(s) ({}): {} character(s) of reply", model->id, ask.message_id,
                       outcome.value().requests, to_string(outcome.value().stop), outcome.value().text.size());
+    report.sent.answer = outcome.value().text;
+    report.sent.tools_run = outcome.value().tools_run;
 
     // Joining in, the model may decide the message was not for it after all
     // (src/modules/llm/docs/Language_Model.md §2.10).

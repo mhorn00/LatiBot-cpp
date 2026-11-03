@@ -3,6 +3,7 @@
 #include "core/ports/clock.hpp"
 #include "core/util/text.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <string>
 
@@ -30,18 +31,73 @@ auto names_bot(std::string_view text, std::string_view bot_name) -> bool {
     return false;
 }
 
-auto conversation_windows::opened(dpp::snowflake channel, std::int64_t persona) -> void {
+auto conversation_windows::opened(dpp::snowflake channel, std::int64_t persona, dpp::snowflake guild) -> void {
     const auto now = clock_->steady_now();
     const std::scoped_lock guard(mutex_);
-    windows_[{channel, persona}] = {.started = now, .last_reply = now, .unprompted = 0};
+    windows_[{channel, persona}] = {.started = now, .last_reply = now, .unprompted = 0, .guild = guild, .latest = std::nullopt};
 }
 
-auto conversation_windows::joined_in(dpp::snowflake channel, std::int64_t persona) -> void {
+auto conversation_windows::joined_in(dpp::snowflake channel, std::int64_t persona, dpp::snowflake guild) -> void {
     const auto now = clock_->steady_now();
     const std::scoped_lock guard(mutex_);
-    const auto [entry, added] = windows_.try_emplace({channel, persona}, window{.started = now, .last_reply = now, .unprompted = 0});
+    const auto [entry, added] = windows_.try_emplace(
+        {channel, persona}, window{.started = now, .last_reply = now, .unprompted = 0, .guild = guild, .latest = std::nullopt});
     entry->second.last_reply = now;
+    if (!guild.empty()) entry->second.guild = guild;
     ++entry->second.unprompted;
+}
+
+auto conversation_windows::remember(dpp::snowflake channel, std::int64_t persona, conversation_snapshot latest) -> void {
+    const std::scoped_lock guard(mutex_);
+    const auto found = windows_.find({channel, persona});
+    if (found != windows_.end()) found->second.latest = std::move(latest);
+}
+
+auto conversation_windows::info(dpp::snowflake channel, std::int64_t persona, const window& open, const conversation_rules& rules) const
+    -> conversation_info {
+    // The windows keep the steady clock, which does not jump; the commands
+    // show the wall clock's, as Discord timestamps.
+    const auto steady = clock_->steady_now();
+    const auto wall = std::chrono::floor<std::chrono::seconds>(clock_->now());
+    const auto on_wall = [&](std::chrono::steady_clock::time_point at) {
+        return wall - std::chrono::floor<std::chrono::seconds>(steady - at);
+    };
+    const auto closes = std::min(open.last_reply + rules.quiet_after, open.started + rules.longest);
+    return {.guild = open.guild,
+            .channel = channel,
+            .persona = persona,
+            .started = on_wall(open.started),
+            .last_reply = on_wall(open.last_reply),
+            .closes = on_wall(closes),
+            .unprompted = open.unprompted,
+            .latest = open.latest};
+}
+
+auto conversation_windows::open_in(dpp::snowflake guild, const conversation_rules& rules) const -> std::vector<conversation_info> {
+    std::vector<conversation_info> found;
+    if (!rules.enabled) return found;
+    const auto now = clock_->steady_now();
+    const std::scoped_lock guard(mutex_);
+    for (const auto& [key, open] : windows_) {
+        if (open.guild != guild || !still_open(open, now, rules)) continue;
+        found.push_back(info(key.first, key.second, open, rules));
+    }
+    return found;
+}
+
+auto conversation_windows::find(dpp::snowflake channel, std::int64_t persona, const conversation_rules& rules) const
+    -> std::optional<conversation_info> {
+    if (!rules.enabled) return std::nullopt;
+    const auto now = clock_->steady_now();
+    const std::scoped_lock guard(mutex_);
+    const auto found = windows_.find({channel, persona});
+    if (found == windows_.end() || !still_open(found->second, now, rules)) return std::nullopt;
+    return info(channel, persona, found->second, rules);
+}
+
+auto conversation_windows::close(dpp::snowflake channel, std::int64_t persona) -> bool {
+    const std::scoped_lock guard(mutex_);
+    return windows_.erase({channel, persona}) > 0;
 }
 
 auto conversation_windows::still_open(const window& open, std::chrono::steady_clock::time_point now, const conversation_rules& rules)

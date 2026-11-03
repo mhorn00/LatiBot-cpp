@@ -1296,6 +1296,8 @@ decides to answer is under [Talking to the bot](#talking-to-the-bot).
 | `status` | none | Whether it is on, the model, and what was spent against the caps |
 | `on` / `off` | none | Lets it answer here, or stops it |
 | `conversation on` / `conversation off` | none | [Conversation mode](#conversation-mode): it keeps talking for a while after it answers |
+| `conversation list` | none | The [conversations](#open-conversations) open here now |
+| `conversation view` · `conversation end` | `session` (optional, suggested as you type) | What the model was last given in one, or end one now. This channel's by default |
 | `model` | `name` (one of the models below) | This server's model from now on |
 | `settings` | none | Opens the [settings panel](#llm-settings) |
 | `personality` · `system` · `style` | a subcommand, below | The [documents](#the-documents) |
@@ -1328,6 +1330,8 @@ knows, since its spending limit is worked out from them:
 | `off` | `ok, i'll stay quiet here` |
 | `conversation on` | `ok, after i answer someone here i'll keep listening for a few minutes, and join in when a message seems meant for me`, plus `, once the model itself is on: that's /llm on` when it is off, or a warning when there is no API key for the model that decides |
 | `conversation off` | `ok, i'll answer here only when addressed` |
+| `conversation end` | `ended LatiBot's in #general; it answers there again once someone addresses it` |
+| `conversation view` or `end`, with none open in this channel | ``no conversation is open in this channel; pick one in `session` `` |
 | `model` | `ok, this server now uses Claude Sonnet 5.5` |
 | `model` with no key for it | `there's no openai API key on the bot, so GPT-6 Luna can't be used` |
 | Anything but `status` or the personality, without Manage Server | `that needs Manage Server` |
@@ -2105,6 +2109,32 @@ addressed every time.
 Each check costs about a fiftieth of a cent with Claude Haiku 5.5, the
 `llm.check_model` in `config.json`, and counts toward the spending limit. The
 times and counts are [settings](#llm-settings).
+
+##### Open conversations
+
+Three subcommands of `/llm conversation` show and end the conversations open
+right now. All three need Manage Server, and answer only you.
+
+- **`list`** shows each one open in this server: who is talking (LatiBot or
+  a persona), in which channel, when it started and last replied, when it
+  closes if it stays quiet, and how many of its unaddressed replies it has
+  used.
+- **`view`** shows one: those times, the message it last answered and with
+  which model, how many earlier messages it read and which tools it ran,
+  then the end of the transcript it was given and what it wrote back. People
+  appear as the aliases the model knows them by, exactly as it saw them,
+  never their names. The whole request is attached as a text file: the
+  instructions and documents, the memories and the time, the full
+  transcript, and the answer. **Refresh** shows it as it is now, and **End
+  conversation** ends it.
+- **`end`** ends one now, as if it had gone quiet: it stops listening there
+  until someone addresses it again. Without `session` it ends every
+  conversation in this channel, LatiBot's and the personas'.
+
+`session` suggests the open conversations as you type, by channel and
+speaker. Left out, `view` shows the one in this channel that replied last.
+What the model was given is kept only in memory, while the conversation is
+open: after a restart a conversation shows it again from its next answer.
 
 ### Permission warnings
 

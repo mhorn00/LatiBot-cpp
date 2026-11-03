@@ -473,6 +473,15 @@ auto llm_command::build(const std::string& name, dpp::snowflake application_id) 
     dpp::command_option conversation(dpp::co_sub_command_group, "conversation", "Keep talking for a while after answering.");
     conversation.add_option(dpp::command_option(dpp::co_sub_command, "on", "Join in when a message seems meant for it (Manage Server)."));
     conversation.add_option(dpp::command_option(dpp::co_sub_command, "off", "Answer only when addressed (Manage Server)."));
+    conversation.add_option(dpp::command_option(dpp::co_sub_command, "list", "The conversations open here now (Manage Server)."));
+    for (const auto& [verb, what] :
+         std::array<std::pair<const char*, const char*>, 2>{{{"view", "What the model was given in one, names as aliases (Manage Server)."},
+                                                             {"end", "End one now; it answers again once addressed (Manage Server)."}}}) {
+        dpp::command_option change(dpp::co_sub_command, verb, what);
+        change.add_option(
+            dpp::command_option(dpp::co_string, "session", "Which. This channel's, by default.", false).set_auto_complete(true));
+        conversation.add_option(change);
+    }
     payload.add_option(conversation);
 
     payload.add_option(document_group("personality", "How the bot comes across.", true));
@@ -578,6 +587,10 @@ auto llm_command::autocomplete(const dpp::autocomplete_t& event) const -> void {
     if (focused == nullptr || event.owner == nullptr) return;
 
     const auto* typed = std::get_if<std::string>(&focused->value);
+    if (focused->name == "session") {
+        complete_session(event, typed == nullptr ? std::string_view{} : std::string_view(*typed));
+        return;
+    }
     const std::string wanted = typed == nullptr ? std::string{} : util::to_lower(util::trim(*typed));
     std::vector<std::string> names;
     if (focused->name == "persona" && services_.personas != nullptr) {
@@ -646,6 +659,8 @@ auto llm_command::manage(const dpp::slashcommand_t& event, std::string_view path
         co_await event.co_reply(result(event, panels.settings_panel(event.command.guild_id)));
     } else if (group == "conversation" && (action == "on" || action == "off")) {
         co_await switch_conversation(event, action == "on");
+    } else if (group == "conversation") {
+        co_await conversations(event, action);
     } else if (group == "blacklist") {
         co_await blacklist(event, action);
     } else if (group == "names") {
@@ -1348,6 +1363,11 @@ auto llm_panels::on_component(const dpp::interaction_create_t& event, const ui::
             named(services_.memories->list(guild, subject, static_cast<std::size_t>(page) * memories_per_page, memories_per_page), guild,
                   services_.aliases);
         ui::update_panel(event, render_memories(shown, total, page, subject, persona_names(services_.personas, guild)));
+        return true;
+    }
+
+    if (state.view == llm_conversation_view || state.view == llm_conversation_end_view) {
+        conversation_button(event, state);
         return true;
     }
 

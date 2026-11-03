@@ -1,5 +1,6 @@
 #pragma once
 
+#include "conversation.hpp"
 #include "core/commands/registry.hpp"
 #include "core/ui/paginator.hpp"
 #include "documents.hpp"
@@ -155,6 +156,34 @@ struct document_target {
 /// How many memories one page shows.
 inline constexpr std::size_t memories_per_page = 10;
 
+// --------------------------------------------------------------------------
+// Open conversations (src/modules/llm/docs/Language_Model.md §2.10)
+// --------------------------------------------------------------------------
+
+/// A conversation as its `session` option and buttons carry it:
+/// "<channel>:<persona>", the persona 0 for LatiBot.
+[[nodiscard]] auto session_key(dpp::snowflake channel, std::int64_t persona) -> std::string;
+
+/// The inverse; nothing for text that is not one.
+[[nodiscard]] auto parse_session_key(std::string_view key) -> std::optional<std::pair<dpp::snowflake, std::int64_t>>;
+
+/// The body of `/llm conversation list`: each conversation open here, whose
+/// it is, where, and when it started, last replied and closes. `speakers`
+/// names the personas by id.
+[[nodiscard]] auto render_conversations(std::span<const llm::conversation_info> open, const std::map<std::int64_t, std::string>& speakers,
+                                        const llm::conversation_rules& rules) -> std::string;
+
+/// `/llm conversation view`: one conversation, the tail of the transcript
+/// the model was last given and what it wrote, with the whole request
+/// attached, and buttons to refresh it or end it. `speaker` is who is
+/// talking, by name.
+[[nodiscard]] auto render_conversation(const llm::conversation_info& open, std::string_view speaker, const llm::conversation_rules& rules)
+    -> dpp::message;
+
+/// The attachment: everything the model was given for its latest answer in
+/// the conversation, as it was given, and what it wrote back.
+[[nodiscard]] auto conversation_file(const llm::conversation_info& open, std::string_view speaker) -> std::string;
+
 // The panels' views.
 inline constexpr std::string_view llm_settings_view = "llmset";
 inline constexpr std::string_view llm_settings_pick_view = "llmsetpick";
@@ -162,6 +191,9 @@ inline constexpr std::string_view llm_settings_form_view = "llmsetform";
 inline constexpr std::string_view llm_switch_view = "llmswitch";
 inline constexpr std::string_view llm_document_form_view = "llmdoc";
 inline constexpr std::string_view memory_list_view = "memlist";
+/// A conversation's Refresh and End buttons; the argument is its session key.
+inline constexpr std::string_view llm_conversation_view = "llmconv";
+inline constexpr std::string_view llm_conversation_end_view = "llmconvend";
 
 // --------------------------------------------------------------------------
 // Commands
@@ -191,6 +223,10 @@ struct llm_command_services {
     /// For documents attached as files.
     ports::http_client* http = nullptr;
     ports::clock* clock = nullptr;
+
+    /// The open conversations, for `/llm conversation list | view | end`.
+    /// Null: there are none to show.
+    llm::conversation_windows* windows = nullptr;
 
     /// Whether a key is set for this provider.
     std::function<bool(llm::provider_kind)> has_provider;
@@ -222,6 +258,17 @@ private:
     auto status(const dpp::slashcommand_t& event) -> dpp::task<void>;
     auto switch_to(const dpp::slashcommand_t& event, bool on) -> dpp::task<void>;
     auto switch_conversation(const dpp::slashcommand_t& event, bool on) -> dpp::task<void>;
+
+    /// `/llm conversation list | view | end`: the conversations open here,
+    /// what the model was given in one, and ending one by hand.
+    auto conversations(const dpp::slashcommand_t& event, std::string_view action) -> dpp::task<void>;
+
+    /// The conversations the `session` option means: the one it names, or
+    /// without it, those open in the channel the command was used in.
+    [[nodiscard]] auto chosen_sessions(const dpp::slashcommand_t& event) const -> std::vector<llm::conversation_info>;
+
+    /// Completes `session` with the conversations open here.
+    auto complete_session(const dpp::autocomplete_t& event, std::string_view typed) const -> void;
     auto model(const dpp::slashcommand_t& event) -> dpp::task<void>;
     auto document(const dpp::slashcommand_t& event, const document_target& target, std::string_view action) -> dpp::task<void>;
     auto edit_document(const dpp::slashcommand_t& event, const document_target& target) -> dpp::task<void>;
@@ -304,6 +351,9 @@ public:
 
 private:
     [[nodiscard]] auto values(dpp::snowflake guild) const -> std::map<std::string, std::int64_t, std::less<>>;
+
+    /// The Refresh and End buttons under `/llm conversation view`.
+    auto conversation_button(const dpp::interaction_create_t& event, const ui::page_state& state) const -> void;
 
     llm_command_services services_;
 };

@@ -244,3 +244,49 @@ TEST_CASE("joining in, the model is told it may stay silent, and how", "[llm][co
     CHECK(latibot::llm::is_silence("  [silent]\n"));
     CHECK_FALSE(latibot::llm::is_silence("[silent] but also this"));
 }
+
+TEST_CASE("a server's open conversations can be listed, inspected and ended", "[llm][conversation]") {
+    latibot::testing::mock_clock clock;
+    conversation_windows windows(clock);
+    constexpr dpp::snowflake other_guild{2000};
+
+    windows.opened(channel, 0, guild);
+    windows.opened(channel, 7, guild);
+    windows.opened(other_channel, 0, other_guild);
+    clock.advance(60s);
+    windows.joined_in(channel, 0, guild);
+
+    // Each server sees only its own, and none with conversation mode off.
+    const auto open = windows.open_in(guild, rules_on());
+    REQUIRE(open.size() == 2);
+    CHECK(open[0].persona == 0);
+    CHECK(open[0].unprompted == 1);
+    CHECK(open[0].last_reply - open[0].started == 60s);
+    CHECK(open[0].closes == open[0].last_reply + rules_on().quiet_after);
+    CHECK(open[1].persona == 7);
+    CHECK(windows.open_in(other_guild, rules_on()).size() == 1);
+    CHECK(windows.open_in(guild, conversation_rules{}).empty());
+
+    // What the model was given is kept with the window, and replaced.
+    CHECK_FALSE(windows.find(channel, 0, rules_on())->latest.has_value());
+    windows.remember(channel, 0, {.message_id = dpp::snowflake{5000}, .transcript = "first"});
+    windows.remember(channel, 0, {.message_id = dpp::snowflake{5001}, .transcript = "second"});
+    const auto found = windows.find(channel, 0, rules_on());
+    REQUIRE(found.has_value());
+    REQUIRE(found->latest.has_value());
+    CHECK(found->latest->transcript == "second");
+
+    // Nothing is kept for a window that is not there.
+    windows.remember(dpp::snowflake{9999}, 0, {.transcript = "nowhere"});
+    CHECK_FALSE(windows.find(dpp::snowflake{9999}, 0, rules_on()).has_value());
+
+    // Ended, it is closed, and the persona's in the same channel is not.
+    CHECK(windows.close(channel, 0));
+    CHECK_FALSE(windows.close(channel, 0));
+    CHECK_FALSE(windows.open(channel, rules_on(), 0));
+    CHECK(windows.open(channel, rules_on(), 7));
+
+    // A closed window is not listed.
+    clock.advance(rules_on().quiet_after + 1s);
+    CHECK(windows.open_in(guild, rules_on()).empty());
+}

@@ -484,7 +484,8 @@ public:
         bot.slash_commands().add(std::make_unique<commands::memory_command>(services()));
         bot.panels().add(panels_,
                          {commands::llm_settings_view, commands::llm_settings_pick_view, commands::llm_settings_form_view,
-                          commands::llm_switch_view, commands::llm_document_form_view, commands::memory_list_view},
+                          commands::llm_switch_view, commands::llm_document_form_view, commands::memory_list_view,
+                          commands::llm_conversation_view, commands::llm_conversation_end_view},
                          module_name);
 
         // Conversation mode waits for people to finish typing
@@ -538,6 +539,7 @@ private:
                 .speech = speech_,
                 .http = &bot_->http(),
                 .clock = &bot_->clock(),
+                .windows = &windows_,
                 .has_provider = [this](provider_kind kind) { return provider_for(kind) != nullptr; }};
     }
 
@@ -588,12 +590,15 @@ private:
         // Each speaker has its own conversation, LatiBot and every persona
         // (src/modules/llm/docs/Language_Model.md §2.11).
         if (ask.how == approach::joined_in) {
-            windows_.joined_in(ask.channel_id, ask.persona_id);
+            windows_.joined_in(ask.channel_id, ask.persona_id, ask.guild_id);
             util::log().trace("llm: the conversation in channel {} goes on{}", ask.channel_id, with_whom(ask));
         } else if (spoke_to_bot(ask)) {
-            windows_.opened(ask.channel_id, ask.persona_id);
+            windows_.opened(ask.channel_id, ask.persona_id, ask.guild_id);
             util::log().trace("llm: a conversation is open in channel {}{}", ask.channel_id, with_whom(ask));
         }
+        // What it was given, for /llm conversation view; kept only while the
+        // conversation is. A trigger's comment is no part of it.
+        if (ask.how == approach::joined_in || spoke_to_bot(ask)) windows_.remember(ask.channel_id, ask.persona_id, report.sent);
     }
 
     /// Posts as LatiBot, `persona` 0, or as a persona through its webhook;
