@@ -6,6 +6,7 @@
 #include "core/util/log.hpp"
 #include "core/util/text.hpp"
 #include "core/util/url_scan.hpp"
+#include "links/replacement_format.hpp"
 
 #include <algorithm>
 #include <format>
@@ -271,6 +272,37 @@ auto url_rule_store::remember_mirror(dpp::snowflake guild_id, std::string_view h
            "ON CONFLICT (guild_id, host) DO UPDATE SET domain = excluded.domain",
            guild_id, host, domain)
         .run();
+}
+
+auto url_rule_store::replacement_format(dpp::snowflake guild_id) const -> std::string {
+    return config::guild_settings(*db_).get(guild_id, url_replacement_format_key, default_replacement_format);
+}
+
+auto url_rule_store::set_replacement_format(dpp::snowflake guild_id, std::string_view format) -> void {
+    format = util::trim(format);
+    config::guild_settings settings(*db_);
+    if (format.empty() || format == default_replacement_format) {
+        settings.erase(guild_id, url_replacement_format_key);
+        return;
+    }
+
+    const auto guard = db_->lock();
+    db::transaction tx(*db_);
+    settings.set(guild_id, url_replacement_format_key, format);
+    db_->prepare("INSERT OR IGNORE INTO replacement_formats (guild_id, format) VALUES (?, ?)", guild_id, format).run();
+    tx.commit();
+}
+
+auto url_rule_store::replacement_formats(dpp::snowflake guild_id) const -> std::vector<std::string> {
+    // The default is never written down: every server has used it, since it
+    // was the only format before there was a choice.
+    std::vector<std::string> formats{std::string(default_replacement_format)};
+    auto query = db_->prepare("SELECT format FROM replacement_formats WHERE guild_id = ? ORDER BY rowid", guild_id);
+    while (query.step()) {
+        auto format = query.get<std::string>(0);
+        if (std::ranges::find(formats, format) == formats.end()) formats.push_back(std::move(format));
+    }
+    return formats;
 }
 
 // --------------------------------------------------------------------------

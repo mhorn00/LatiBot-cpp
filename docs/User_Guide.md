@@ -994,6 +994,7 @@ with translation on, and needs no option of its own.
 | `set` | `domain` (required, autocompleted) · `mirrors` (required) · `catch_mirrors` | `Added: links to x.com now go to fxtwitter.com/en, vxtwitter.com`, or `Updated: …` |
 | `remove` | `domain` (required, autocompleted) | `Links to x.com will be left alone from now on.` |
 | `test` | `text` (required: a whole message, or just a link) | A dry run, below |
+| `format` | `format` (autocompleted with the formats used here before) | The format replacements are written in, and how it looks; below |
 | `panel` | none | The rules with editing attached, below |
 
 `set` replaces a site's whole list, which is also how reordering works.
@@ -1035,6 +1036,38 @@ It is the same code the real thing runs, so the two cannot disagree. It works
 while replacement is off, and says that nothing is posted until `enable`. If
 you have opted out with [`/urltoggle`](#urltoggle) it says so, since that would
 explain a link of yours being left alone.
+
+**`format`** sets how each link of a replacement is written, for when Discord
+changes how it shows the default. Left out, it shows the format in use, the
+same with two example links as Discord renders them, and the formats used here
+before. A format is one line:
+
+| Placeholder | Is |
+|---|---|
+| `{url}` | the mirror link; exactly once |
+| `{spoiler}` | `\|\|` on a link that was spoilered, nothing otherwise; twice, or not at all, in which case a spoilered link's whole line is spoilered |
+
+The default is `🔗 {spoiler}[_]({url}){spoiler}`, which gives
+`🔗 [_](https://fxtwitter.com/…)` and `🔗 ||[_](https://fxtwitter.com/…)||`.
+`format:default` goes back to it. Replacements already posted keep their format;
+the next try of one being watched, and a Retry, use the format as it is then.
+
+| Refusal | When |
+|---|---|
+| `a format needs {url}, where the link goes` | no `{url}` |
+| `{url} can only be in a format once` | two |
+| `{spoiler} goes in twice, before and after what gets spoilered, or not at all` | one, or three |
+| `{x} isn't something i can fill in; a format has {url}, and {spoiler} if you like` | any other `{name}` |
+| `a format is one line, for one link; …` | a line break |
+| `that's 120 characters; 100 is the most a format takes` | too long |
+| `the link would be inside code, where Discord never previews it` | `` `{url}` `` |
+| `<…> around the link turns its preview off` | `<{url}>` |
+| `a format can't have a link of its own besides {url}` | another link in it |
+| `the link runs into the text around it; put a space or a bracket right after {url}` | `{url}abc` |
+
+Every format a server has used is kept, so
+[`/linkstats recompute`](#linkstats-recompute) still recognises replacements
+written in any of them.
 
 **`panel`** says whether replacement is on and lists a page of rules with a
 menu to pick one, then **Edit**, **Delete**, and **Also replace mirror links**
@@ -1732,7 +1765,8 @@ previews properly, and turns the preview on the original off.
 the panel's button. Every server starts with it off.
 
 The replacement is a **plain message, never a reply**, with notifications
-suppressed and one line per link:
+suppressed and one line per link, in the server's
+[format](#links) (this is the default):
 
 ```
 🔗 [_](https://fxtwitter.com/somebody/status/1)
@@ -1840,7 +1874,9 @@ reactions an emote needs first (one, to start with).
 
 **History.** [`/linkstats recompute`](#linkstats-recompute) recovers the
 reactions on replacements the bot posted before it started counting — years of
-them. It recognises all six shapes the bot's replacements have had:
+them. It recognises all six shapes the bot's replacements had before formats
+could be chosen, and every format the server has set with
+[`/links format`](#links) since:
 
 | Shape | Whose link it was |
 |---|---|
@@ -1849,13 +1885,16 @@ them. It recognises all six shapes the bot's replacements have had:
 | A copy of the original, as a plain message | the nearest earlier link, below |
 | `[.](link)` | likewise |
 | `🔗 [.](link)` | likewise |
-| `🔗 [_](link)`, today's format | likewise |
+| `🔗 [_](link)`, the default format | likewise |
+| Any format set with `/links format` | likewise |
 
 A message counts when the bot wrote it and either links to a mirror any rule
 has ever used, or has a replacement's shape. Today's rules are not enough: over
 the years mirrors broke and were swapped for others, and many were dropped
 before this bot kept a list. So the `[.](link)` and `🔗 [_](link)` shapes count
-whatever the mirror, since the bot writes them for nothing else. A copy of a
+whatever the mirror, since the bot writes them for nothing else, and so does a
+message in a chosen format, unless the format is only the link: then it counts
+like a copy, below. A copy of a
 message counts when it answers somebody's link with the same path on another
 host. A mirror recognised that way is **remembered**, under the site of the
 link it replaced, and named in the report. Anything with a known mirror that

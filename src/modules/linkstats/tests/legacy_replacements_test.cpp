@@ -305,3 +305,45 @@ TEST_CASE("a message's time comes from its id", "[linkstats]") {
     CHECK(latibot::events::created_at(dpp::snowflake(static_cast<std::uint64_t>(first) - 1)) < when);
     CHECK(latibot::events::first_id_at(std::chrono::sys_seconds{}).empty());
 }
+
+// --------------------------------------------------------------------------
+// Formats a server chose
+// --------------------------------------------------------------------------
+
+TEST_CASE("a replacement in a format the server chose is recognised whatever its mirror", "[linkstats]") {
+    const std::vector<std::string> formats{"🔗 {spoiler}[_]({url}){spoiler}", "-# {spoiler}[↗]({url}){spoiler}"};
+    const auto message = from_bot("-# [↗](https://long-gone.example/a/status/1)\n-# ||[↗](https://fxtwitter.com/b/status/2)||");
+
+    const auto match = classify(message, bot, mirrors(), formats);
+    CHECK(match.what == legacy_match::kind::recognised);
+    CHECK(match.format == legacy_format::chosen);
+
+    SECTION("but not by a server that never had that format") {
+        CHECK(classify(message, bot, mirrors()).what == legacy_match::kind::unrecognised);
+    }
+}
+
+TEST_CASE("the default format keeps its old name", "[linkstats]") {
+    const std::vector<std::string> formats{"🔗 {spoiler}[_]({url}){spoiler}"};
+    CHECK(classify(from_bot("🔗 [_](https://long-gone.example/a/status/1)"), bot, mirrors(), formats).format ==
+          legacy_format::link_underscore);
+}
+
+TEST_CASE("a chosen format that writes the link bare still needs a mirror or an answered link", "[linkstats]") {
+    const std::vector<std::string> formats{"{url}"};
+
+    // The bot posting any link at all looks like this.
+    const auto unknown = classify(from_bot("https://tenor.com/view/cat-123"), bot, mirrors(), formats);
+    CHECK(unknown.what == legacy_match::kind::unconfirmed);
+    CHECK(unknown.format == legacy_format::chosen);
+
+    CHECK(classify(from_bot("https://fxtwitter.com/a/status/1"), bot, mirrors(), formats).what == legacy_match::kind::recognised);
+}
+
+TEST_CASE("a chosen format with text of its own is recognised even when the link is bare", "[linkstats]") {
+    const std::vector<std::string> formats{"↗ {url}"};
+    const auto match = classify(from_bot("↗ https://long-gone.example/a/status/1"), bot, mirrors(), formats);
+    CHECK(match.what == legacy_match::kind::recognised);
+    CHECK(match.format == legacy_format::chosen);
+    CHECK(match.mirror_urls == std::vector<std::string>{"https://long-gone.example/a/status/1"});
+}

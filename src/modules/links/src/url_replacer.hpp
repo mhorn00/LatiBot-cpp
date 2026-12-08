@@ -37,6 +37,10 @@ struct replace_links {
     dpp::snowflake author_id;
 
     std::vector<planned_link> links;
+
+    /// The guild's replacement format when the message arrived
+    /// (links/replacement_format.hpp).
+    std::string format = std::string(default_replacement_format);
 };
 
 /// Discord's limit on a message's text. A replacement that would pass it

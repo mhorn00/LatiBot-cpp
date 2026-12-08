@@ -14,10 +14,10 @@ use it, with every reply. The reactions on replacements are counted by
 | | |
 |---|---|
 | **Module** | `links`: [its README](../README.md) lists what it owns |
-| **Code** | `src/core/{include/core,src}/util/url_scan.*` (the core's, which linkstats shares); `src/modules/links/`: `include/links/{url_rules,replacements}.hpp`, `src/{url_replacer,embed_watch,links_command,module}.*` |
+| **Code** | `src/core/{include/core,src}/util/url_scan.*` (the core's, which linkstats shares); `src/modules/links/`: `include/links/{url_rules,replacements,replacement_format}.hpp`, `src/{url_replacer,embed_watch,links_command,replacement_format,module}.*` |
 | **Tests** | `src/core/tests/url_scan_test.cpp`, `src/modules/links/tests/` (`latibot_links_tests`), `tests/fuzz/fuzz_url_scan.cpp`; a link beside a trigger in `tests/app` |
-| **Tables** | `url_rules`, `url_opt_outs`, `known_mirrors`, `replacement_messages`, `replacement_links`, the module's schema versions 1 (was migrations 6 and 12) and 2 |
-| **Settings** | `url_replacement_enabled` and `url_rules_imported` per server in `guild_settings` |
+| **Tables** | `url_rules`, `url_opt_outs`, `known_mirrors`, `replacement_messages`, `replacement_links`, `replacement_formats`, the module's schema versions 1 (was migrations 6 and 12), 2 and 3 |
+| **Settings** | `url_replacement_enabled`, `url_replacement_format` and `url_rules_imported` per server in `guild_settings` |
 | **Plan** | Replaces plan §9.1–§9.5, §21.11 and §21.13 |
 | **Status** | Built in phase 3 (2026-09-24). The restart sweep (§3.5) has not been seen working in Discord yet |
 
@@ -85,7 +85,7 @@ under.
 ### 2.2 What is posted
 
 A **plain message, never a reply**, with one line per link, notifications
-suppressed and no mentions parsed:
+suppressed and no mentions parsed. In the default format:
 
 ```
 🔗 [_](https://fxtwitter.com/somebody/status/1)
@@ -93,7 +93,18 @@ suppressed and no mentions parsed:
 ```
 
 The underscore is the whole visible text, so what people see is the preview.
-A link that was inside a `||spoiler||` has its link spoilered too. A mirror
+A link that was inside a `||spoiler||` has its link spoilered too.
+
+**The format** is per server, set with `/links format`, and the default above
+until somebody does. It is one line: `{url}` is the mirror link, exactly once,
+and `{spoiler}` is `||` on a spoilered link and nothing otherwise, twice or not
+at all. Without it, a spoilered link's whole line is spoilered. The default is
+`🔗 {spoiler}[_]({url}){spoiler}`. A format is refused when Discord would not
+preview the link in it (in code, or `<{url}>`), when it has a link of its own,
+when text runs into the link, or when the bot could not read a message in it
+back, which is checked by writing two lines and reading them. A replacement
+keeps the format it was posted in while it is watched; Retry uses the format as
+it is when pressed, as it does the rule. A mirror
 can carry a path to add to every link, such as `fxtwitter.com/en` for
 mirrors that translate when asked. The path goes before any query or
 fragment, a trailing slash does not make it `//en`, and a path that already
@@ -144,6 +155,7 @@ leaves it for the next start.
 | `/links set domain mirrors [catch_mirrors]` | Manage Server | Adds a rule, or replaces a site's whole mirror list, which is also how reordering works. `catch_mirrors`, left out, stays as it was |
 | `/links remove domain` | Manage Server | Deletes a rule |
 | `/links test text` | Manage Server | A dry run over a whole message: what would be posted, and a verdict for every link |
+| `/links format [format]` | Manage Server | Shows the format replacements are written in, rendered, and those used before; given one, or `default`, changes it |
 | `/links panel` | Manage Server | The rules with Edit, Delete, whether to catch mirror links, Add rule and an on/off button |
 | `/urltoggle [user]` | everyone for themselves; Manage Server for anyone else | Flips an opt-out, per server |
 
@@ -270,6 +282,13 @@ mirror host any rule has named, and is never pruned: the recompute recognises
 old replacements by it. The on/off switch and the import marker are
 `guild_settings` rows, so neither needed a migration.
 
+The format in use is the `guild_settings` row `url_replacement_format`, absent
+for the default. `replacement_formats` (schema version 3) is every other format
+a server has set, never pruned, for the same reason as `known_mirrors`: a
+message keeps the format it was posted in, and the recompute has to recognise
+it. The default is never written down; `replacement_formats()` always puts it
+first.
+
 ### 3.5 The panel
 
 `url_panel` keeps nothing on the bot's side. The page and the chosen rule
@@ -306,6 +325,9 @@ panels is in [Commands_and_Panels.md](../../../core/docs/Commands_and_Panels.md)
 | 2026-09-25 | `/links set` and `remove`, and `/urltoggle`, answer privately (cleanup decision 1) | Public in the Java bot, but a rule change or an opt-out is the business of whoever made it |
 | 2026-10-30 | A rule can catch links on its mirrors, per rule, off by default | A link copied from elsewhere otherwise misses the retries, translation and counted reactions; off because a server may post mirror links on purpose |
 | 2026-10-30 | A caught link is recorded under the rule's site | Retry looks its rule up by that, and link stats count by it, so a mirror's links are not a separate site there |
+| 2026-12-08 | The replacement's format is per server, set with `/links format`, a one-line template with `{url}` and `{spoiler}` | Discord changed how it renders `[_](link)`; the next change should need a command, not a release |
+| 2026-12-08 | Every format a server has used is kept for good | The recompute has to recognise replacements in whatever format they were posted in |
+| 2026-12-08 | A format is refused unless the bot can read a message in it back | A format link stats could not count would lose those reactions in the next recompute |
 
 ## 5. Limits, and what is still to check
 

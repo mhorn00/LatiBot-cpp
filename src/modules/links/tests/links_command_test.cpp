@@ -343,9 +343,13 @@ TEST_CASE("the commands are registered the way Discord expects", "[links]") {
 
     const dpp::slashcommand repl = links.build("links", dpp::snowflake{1});
     CHECK(repl.default_member_permissions.can(dpp::p_manage_guild));
-    REQUIRE(repl.options.size() == 7);
+    REQUIRE(repl.options.size() == 8);
     CHECK(repl.options[0].name == "enable");
     CHECK(repl.options[1].name == "disable");
+    CHECK(repl.options[6].name == "format");
+    REQUIRE(repl.options[6].options.size() == 1);
+    CHECK(repl.options[6].options[0].autocomplete);
+    CHECK_FALSE(repl.options[6].options[0].required);
 
     const dpp::slashcommand opt_out = toggle.build("urltoggle", dpp::snowflake{1});
     // Everybody may opt themselves out.
@@ -369,4 +373,54 @@ TEST_CASE("the links commands pass the registry's checks, private, and the dry r
     CHECK(links.info().responses_for("list").result == dpp::m_ephemeral);
     const latibot::commands::urltoggle_command urltoggle(rules);
     CHECK(urltoggle.info().responses_for("").result == dpp::m_ephemeral);
+}
+
+// --------------------------------------------------------------------------
+// /links format
+// --------------------------------------------------------------------------
+
+TEST_CASE("setting the format takes one it can use, or default", "[links]") {
+    using latibot::commands::pick_format;
+    using latibot::commands::picked_format;
+
+    const auto picked = pick_format("  -# [↗]({url})  ");
+    REQUIRE(std::holds_alternative<picked_format>(picked));
+    CHECK(std::get<picked_format>(picked).format == "-# [↗]({url})");
+
+    const auto reset = pick_format("Default");
+    REQUIRE(std::holds_alternative<picked_format>(reset));
+    CHECK(std::get<picked_format>(reset).format == latibot::events::default_replacement_format);
+
+    CHECK(std::holds_alternative<std::string>(pick_format("[_](link)")));
+}
+
+TEST_CASE("the format subcommand shows the format, how it looks, and the formats used before", "[links]") {
+    using latibot::commands::render_format;
+    const std::string current = "-# {spoiler}[↗]({url}){spoiler}";
+    const std::vector<std::string> used{std::string(latibot::events::default_replacement_format), current};
+
+    const std::string reply = render_format(current, used, "Done.");
+    CHECK(reply.starts_with("Done."));
+    CHECK(reply.contains("```\n-# {spoiler}[↗]({url}){spoiler}\n```"));
+    CHECK(reply.contains("-# [↗](https://fxtwitter.com/somebody/status/1)\n-# ||[↗](https://vxtwitter.com/somebody/status/2)||"));
+    CHECK(reply.contains("Formats used here before"));
+    CHECK(reply.contains(latibot::events::default_replacement_format));
+    latibot::testing::check_message_fits(dpp::message(reply));
+
+    SECTION("the default says so, and has nothing before it") {
+        const std::string plain = render_format(latibot::events::default_replacement_format, {used.data(), 1});
+        CHECK(plain.contains("(the default)"));
+        CHECK_FALSE(plain.contains("Formats used here before"));
+    }
+
+    SECTION("a format that is only the link warns what that means for link stats") {
+        CHECK(render_format("{url}", used).contains("only the link"));
+        CHECK_FALSE(reply.contains("only the link"));
+    }
+}
+
+TEST_CASE("the dry run writes what would be posted in the server's format", "[links]") {
+    const std::vector<url_rule> rules{rule_from("x.com", "fxtwitter.com")};
+    const std::string reply = render_test("https://x.com/a/status/1", rules, false, true, "-# [↗]({url})");
+    CHECK(reply.contains("-# [↗](https://fxtwitter.com/a/status/1)"));
 }

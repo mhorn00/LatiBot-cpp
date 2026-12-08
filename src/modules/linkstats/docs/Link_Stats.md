@@ -180,9 +180,14 @@ was cancelled or cut off by a restart carries on where it stopped;
 
 ### 4.1 Is this message a replacement?
 
-The bot's replacements have had six shapes over the years (`legacy_format`):
+The bot's replacements had six shapes over the years (`legacy_format`):
 a copy of the original as a reply, webhook mode, a plain copy, `[.](link)`,
-`🔗 [.](link)`, and today's `🔗 [_](link)`.
+`🔗 [.](link)`, and `🔗 [_](link)`, which is still the default format. Since
+then a server can pick its own with `/links format`
+([Url_Replacement.md §2.2](../../links/docs/Url_Replacement.md#22-what-is-posted)),
+and every format it has had is kept (`replacement_formats`). A message whose
+every line is in one of them is format 7, `chosen`. The built-in shapes are
+tried first, so the default keeps its old name.
 
 ```mermaid
 flowchart TB
@@ -229,6 +234,9 @@ existed. So without a known mirror:
 
 - The masked shapes (`[.](link)`, `🔗 [.](link)`, `🔗 [_](link)`) count
   whatever the mirror. The bot writes them for nothing else.
+- So does a chosen format with text of its own besides the link. One that is
+  only the link (`{url}`) is no more telling than a copy, below, and is
+  unconfirmed in the same way.
 - A copy of a message, as a reply or not, is **unconfirmed**. It counts only
   when it answered somebody's link: one of its links has the same path as a
   link in the original, on another host (`replaced_links`). That is what
