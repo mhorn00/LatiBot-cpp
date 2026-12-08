@@ -22,6 +22,10 @@ namespace latibot::events {
 /// Per-guild setting saying whether URL replacement is on. Absent means off.
 inline constexpr std::string_view url_replacement_enabled_key = "url_replacement_enabled";
 
+/// Per-guild setting holding the format replacements are written in
+/// (links/replacement_format.hpp). Absent means the default.
+inline constexpr std::string_view url_replacement_format_key = "url_replacement_format";
+
 /// One site a link can be sent to instead of the original
 /// (src/modules/links/docs/Url_Replacement.md §2.2).
 struct mirror {
@@ -184,6 +188,22 @@ public:
     /// Remembers a mirror without making a rule of it, for hosts the bot used
     /// before this database existed.
     auto remember_mirror(dpp::snowflake guild_id, std::string_view host, std::string_view domain) -> void;
+
+    /// The format this guild's replacements are written in: the default until
+    /// somebody picks another (src/modules/links/docs/Url_Replacement.md §2.2).
+    [[nodiscard]] auto replacement_format(dpp::snowflake guild_id) const -> std::string;
+
+    /// Changes it, and remembers the new one for good. The default, or a
+    /// blank format, goes back to the default. The caller checks the format
+    /// first (`check_replacement_format`).
+    auto set_replacement_format(dpp::snowflake guild_id, std::string_view format) -> void;
+
+    /// Every format this guild's replacements have been written in, the
+    /// default first, then the others in the order they were first used.
+    /// Never pruned, for the same reason as `known_mirrors`: the messages
+    /// written in a format do not change when the format does, and the
+    /// recompute has to recognise them (src/modules/linkstats/docs/Link_Stats.md §4.1).
+    [[nodiscard]] auto replacement_formats(dpp::snowflake guild_id) const -> std::vector<std::string>;
 
 private:
     /// What `set` and `rename` share, for a caller already in a transaction.

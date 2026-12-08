@@ -36,7 +36,7 @@ namespace {
 
 // Append only: once a version has shipped, its SQL is never edited, and a
 // change becomes the next version.
-constexpr std::array<db::migration, 2> links_steps{{
+constexpr std::array<db::migration, 3> links_steps{{
     {.version = 1, .name = "url rules and replacements", .sql = R"sql(
         -- Where links to a site go instead, in the order to try them. A rule
         -- is its rows for one domain; position 0 is first.
@@ -113,6 +113,17 @@ constexpr std::array<db::migration, 2> links_steps{{
         -- Whether a link already on one of the rule's mirrors is replaced too.
         -- The same on all of a rule's rows, which are written together.
         ALTER TABLE url_rules ADD COLUMN catch_mirrors INTEGER NOT NULL DEFAULT 0;
+     )sql"},
+    {.version = 3, .name = "replacement formats", .sql = R"sql(
+        -- Every format a guild's replacements have been written in, other
+        -- than the default, and never pruned: the recompute recognises the
+        -- bot's old messages by these, and the messages keep the format they
+        -- were posted in. The one in use is in guild_settings.
+        CREATE TABLE replacement_formats (
+            guild_id INTEGER NOT NULL,
+            format   TEXT    NOT NULL,
+            PRIMARY KEY (guild_id, format)
+        );
      )sql"},
 }};
 

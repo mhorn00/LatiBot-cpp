@@ -1,4 +1,5 @@
 #include "core/db/database.hpp"
+#include "links/replacement_format.hpp"
 #include "links/url_rules.hpp"
 
 #include "links/module.hpp"
@@ -9,6 +10,7 @@
 
 #include <fstream>
 #include <string>
+#include <vector>
 
 using latibot::events::url_rule;
 using latibot::events::url_rule_store;
@@ -224,4 +226,29 @@ TEST_CASE("a missing rule file is not an error", "[links][fs]") {
     const latibot::testing::temp_directory folder;
 
     CHECK_FALSE(latibot::events::import_url_rules_file(fixture.store, guild, folder.path() / "nope.txt").has_value());
+}
+
+TEST_CASE("a guild writes replacements in the default format until it picks another", "[links]") {
+    store_fixture fixture;
+    CHECK(fixture.store.replacement_format(guild) == latibot::events::default_replacement_format);
+    CHECK(fixture.store.replacement_formats(guild) == std::vector<std::string>{std::string(latibot::events::default_replacement_format)});
+
+    fixture.store.set_replacement_format(guild, "-# [↗]({url})");
+    CHECK(fixture.store.replacement_format(guild) == "-# [↗]({url})");
+    CHECK(fixture.store.replacement_format(other_guild) == latibot::events::default_replacement_format);
+
+    SECTION("going back to the default forgets nothing") {
+        fixture.store.set_replacement_format(guild, latibot::events::default_replacement_format);
+        CHECK(fixture.store.replacement_format(guild) == latibot::events::default_replacement_format);
+        CHECK(fixture.store.replacement_formats(guild) ==
+              std::vector<std::string>{std::string(latibot::events::default_replacement_format), "-# [↗]({url})"});
+    }
+
+    SECTION("every format used is kept, in the order first used, each once") {
+        fixture.store.set_replacement_format(guild, "{url}");
+        fixture.store.set_replacement_format(guild, "-# [↗]({url})");
+        CHECK(fixture.store.replacement_formats(guild) ==
+              std::vector<std::string>{std::string(latibot::events::default_replacement_format), "-# [↗]({url})", "{url}"});
+        CHECK(fixture.store.replacement_formats(other_guild).size() == 1);
+    }
 }

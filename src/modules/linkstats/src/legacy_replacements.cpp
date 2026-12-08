@@ -1,6 +1,7 @@
 #include "legacy_replacements.hpp"
 
 #include "core/util/url_scan.hpp"
+#include "links/replacement_format.hpp"
 #include "media_posts.hpp"
 
 #include <algorithm>
@@ -114,7 +115,8 @@ auto first_id_at(std::chrono::sys_seconds when) noexcept -> dpp::snowflake {
     return ms <= discord_epoch_ms ? dpp::snowflake{} : dpp::snowflake((ms - discord_epoch_ms) << 22);
 }
 
-auto classify(const history_message& message, dpp::snowflake bot_id, const mirror_map& mirrors) -> legacy_match {
+auto classify(const history_message& message, dpp::snowflake bot_id, const mirror_map& mirrors, std::span<const std::string> formats)
+    -> legacy_match {
     legacy_match match;
 
     // Step 1: a replacement always has a link in it. A message with none
@@ -165,6 +167,25 @@ auto classify(const history_message& message, dpp::snowflake bot_id, const mirro
         if (const auto around = masked_around(message.content, link)) masked.push_back(*around);
     }
 
+    // The shapes the bot wrote before formats could be chosen. The default
+    // format is one of them, so its messages keep their old name.
+    if (!masked.empty() && masked.size() == candidates.size()) {
+        if (const auto format = masked_format(message.content, masked)) {
+            match.what = legacy_match::kind::recognised;
+            match.format = *format;
+            return match;
+        }
+    }
+
+    // A format a server chose: every line of the message in it. Checked
+    // before the copies, since a chosen format may write the link bare.
+    for (const std::string& format : formats) {
+        if (!match_replacement_format(format, message.content)) continue;
+        match.what = known || distinctive_format(format) ? legacy_match::kind::recognised : legacy_match::kind::unconfirmed;
+        match.format = legacy_format::chosen;
+        return match;
+    }
+
     // Bare links in the text: the full copy of the original.
     if (masked.empty()) {
         match.what = copy_kind;
@@ -177,12 +198,6 @@ auto classify(const history_message& message, dpp::snowflake bot_id, const mirro
     // known mirror nothing says it was a replacement at all, so it is left
     // alone rather than reported.
     match.what = known ? legacy_match::kind::unrecognised : legacy_match::kind::not_ours;
-    if (masked.size() != candidates.size()) return match;
-
-    if (const auto format = masked_format(message.content, masked)) {
-        match.what = legacy_match::kind::recognised;
-        match.format = *format;
-    }
     return match;
 }
 

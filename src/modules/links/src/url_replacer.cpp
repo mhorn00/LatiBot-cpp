@@ -62,7 +62,8 @@ auto url_replacer::operator()(const incoming_message& message) const -> own_stag
     // The opt-out is checked after planning, so a message with no rule never
     // reaches the database for it. Then drop links from the end until the
     // replacement fits in one message.
-    while (!links.empty() && render_replacement(first_attempts(links), attempts_per_mirror).size() > message_length_limit) {
+    std::string format = rules_->replacement_format(message.guild_id);
+    while (!links.empty() && render_replacement(first_attempts(links), attempts_per_mirror, format).size() > message_length_limit) {
         links.pop_back();
     }
     if (links.empty()) {
@@ -74,13 +75,14 @@ auto url_replacer::operator()(const incoming_message& message) const -> own_stag
                                       .channel_id = message.channel_id,
                                       .message_id = message.message_id,
                                       .author_id = message.author_id,
-                                      .links = std::move(links)}},
+                                      .links = std::move(links),
+                                      .format = std::move(format)}},
             .consumed = false};
 }
 
 auto post_replacement(ports::discord_gateway& discord, replacement_store& replacements, embed_tracker& tracker, ports::clock& clock,
                       replace_links request) -> dpp::task<void> {
-    dpp::message ours(request.channel_id, render_replacement(first_attempts(request.links), attempts_per_mirror));
+    dpp::message ours(request.channel_id, render_replacement(first_attempts(request.links), attempts_per_mirror, request.format));
     // Suppressed notifications, as the Java bot did: a preview is not news.
     ours.set_flags(dpp::m_suppress_notifications);
 
@@ -119,7 +121,8 @@ auto post_replacement(ports::discord_gateway& discord, replacement_store& replac
                                                        .original_message_id = request.message_id,
                                                        .links = std::move(request.links),
                                                        .per_mirror = attempts_per_mirror,
-                                                       .retry = false},
+                                                       .retry = false,
+                                                       .format = std::move(request.format)},
                                                       already);
     co_await carry_out_embed_actions(discord, std::move(actions));
 }
@@ -181,7 +184,8 @@ auto settle_stranded(ports::discord_gateway& discord, replacement_store& replace
                                                             .original_message_id = record.original_message_id.value_or(dpp::snowflake{}),
                                                             .links = std::move(record.links),
                                                             .per_mirror = retry ? retry_attempts_per_mirror : attempts_per_mirror,
-                                                            .retry = retry},
+                                                            .retry = retry,
+                                                            .format = rules.replacement_format(record.guild_id)},
                                                            embed_urls_of(fetched.value()));
 
         const bool failed = std::ranges::any_of(actions, [](const embed_action& wanted) {
@@ -228,16 +232,20 @@ auto plan_retry(const replacement_store& replacements, const url_rule_store& rul
     }
     if (links.empty()) return std::string("there's no URL rule for that site any more, so there's nothing to retry with");
 
+    // In the format as it is now, like the mirrors: the note it replaces
+    // was in no format at all.
+    std::string format = rules.replacement_format(guild_id);
     retry_plan plan{.request = {.guild_id = guild_id,
                                 .channel_id = found->channel_id,
                                 .message_id = message_id,
                                 .original_message_id = found->original_message_id.value_or(dpp::snowflake{}),
                                 .links = links,
                                 .per_mirror = retry_attempts_per_mirror,
-                                .retry = true},
+                                .retry = true,
+                                .format = format},
                     .first = {.channel_id = found->channel_id,
                               .message_id = message_id,
-                              .content = render_replacement(first_attempts(links), retry_attempts_per_mirror),
+                              .content = render_replacement(first_attempts(links), retry_attempts_per_mirror, format),
                               .failed = false}};
     return plan;
 }

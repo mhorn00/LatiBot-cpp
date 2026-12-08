@@ -123,7 +123,8 @@ auto build_rule(std::string_view domain_text, std::string_view mirrors_text) -> 
     return rule;
 }
 
-auto render_test(std::string_view content, std::span<const events::url_rule> rules, bool opted_out, bool enabled) -> std::string {
+auto render_test(std::string_view content, std::span<const events::url_rule> rules, bool opted_out, bool enabled, std::string_view format)
+    -> std::string {
     const std::vector<events::link_verdict> verdicts = events::explain_links(content, rules);
     if (verdicts.empty()) return "There are no links in that.";
 
@@ -142,7 +143,7 @@ auto render_test(std::string_view content, std::span<const events::url_rule> rul
     } else {
         // In a code block, so what shows is the message itself rather than
         // its previews.
-        reply = std::format("**Would post:**\n```\n{}\n```\n", events::render_replacement(posted, events::attempts_per_mirror));
+        reply = std::format("**Would post:**\n```\n{}\n```\n", events::render_replacement(posted, events::attempts_per_mirror, format));
     }
 
     // Part two: one line per link saying what happened to it, stopping short
@@ -168,6 +169,52 @@ auto render_test(std::string_view content, std::span<const events::url_rule> rul
         reply += "\nLink replacement is off in this server, so nothing is posted until it's turned on with `/links enable`.";
     }
     if (opted_out && !posted.empty()) reply += "\nYou've opted out with `/urltoggle`, so messages of yours are left alone.";
+    return reply;
+}
+
+auto pick_format(std::string_view typed) -> std::variant<picked_format, std::string> {
+    const std::string_view wanted = util::trim(typed);
+    if (util::equals_ignoring_case(wanted, "default")) return picked_format{.format = std::string(events::default_replacement_format)};
+    if (auto problem = events::check_replacement_format(wanted)) return std::move(*problem);
+    return picked_format{.format = std::string(wanted)};
+}
+
+auto render_format(std::string_view current, std::span<const std::string> used, std::string_view note) -> std::string {
+    const bool is_default = current == events::default_replacement_format;
+
+    std::string reply;
+    if (!note.empty()) reply += std::format("{}\n\n", note);
+
+    // The format as typed, then as Discord shows it, which is the point:
+    // this answer has its previews off, so only the markdown shows.
+    reply += std::format("**Replacements here are written as**{}\n```\n{}\n```\n", is_default ? " (the default)" : "", current);
+    reply += std::format("**Which looks like this**, with a spoilered link second:\n{}\n{}\n\n",
+                         events::render_replacement_line(current, "https://fxtwitter.com/somebody/status/1", false),
+                         events::render_replacement_line(current, "https://vxtwitter.com/somebody/status/2", true));
+
+    reply +=
+        "Change it with `/links format format:…`. `{url}` is where the link goes, and `{spoiler}`, if you use it, is `||` on a link "
+        "that was spoilered; without it a spoilered link's whole line is. `/links format format:default` goes back to the default.\n";
+    if (!events::distinctive_format(current)) {
+        reply +=
+            "-# This format is only the link, so a link stats recompute counts a message in it only when it answered somebody's "
+            "link.\n";
+    }
+
+    // Every other format used here, which the recompute still recognises.
+    std::vector<std::string> earlier;
+    for (const std::string& format : used) {
+        if (format != current) earlier.push_back(format);
+    }
+    if (!earlier.empty()) {
+        reply += "\n**Formats used here before**, which a link stats recompute still recognises:\n```\n";
+        std::size_t dropped = 0;
+        for (const std::string& format : earlier) {
+            append_line(reply, format, dropped);
+        }
+        reply += "```";
+        if (dropped > 0) reply += std::format("…and {} more\n", dropped);
+    }
     return reply;
 }
 
@@ -486,7 +533,9 @@ links_command::links_command(events::url_rule_store& store)
             .responses = {.result = dpp::m_ephemeral, .refusal = dpp::m_ephemeral, .post = 0},
             .subcommand_responses =
                 {// The mirror links are the point of a dry run, not their previews.
-                 {"test", {.result = dpp::m_ephemeral | dpp::m_suppress_embeds, .refusal = std::nullopt, .post = std::nullopt}}}},
+                 {"test", {.result = dpp::m_ephemeral | dpp::m_suppress_embeds, .refusal = std::nullopt, .post = std::nullopt}},
+                 // Likewise the format's example: how the markdown comes out.
+                 {"format", {.result = dpp::m_ephemeral | dpp::m_suppress_embeds, .refusal = std::nullopt, .post = std::nullopt}}}},
       store_(&store) {}
 
 auto links_command::build(const std::string& name, dpp::snowflake application_id) const -> dpp::slashcommand {
@@ -513,6 +562,13 @@ auto links_command::build(const std::string& name, dpp::snowflake application_id
     dpp::command_option test(dpp::co_sub_command, "test", "Show what would be posted for a message, without posting it.");
     test.add_option(dpp::command_option(dpp::co_string, "text", "A message, or just a link.", true).set_max_length(4000));
 
+    dpp::command_option format(dpp::co_sub_command, "format", "Show or change how replacements are written.");
+    format.add_option(
+        dpp::command_option(dpp::co_string, "format", "Like 🔗 {spoiler}[_]({url}){spoiler}, or \"default\". Left out, shows it.", false)
+            .set_auto_complete(true)
+            // Room for a format a little long, so the answer can say what the limit is.
+            .set_max_length(200));
+
     const dpp::command_option panel(dpp::co_sub_command, "panel", "Open the URL rule panel.");
 
     payload.add_option(enable);
@@ -521,15 +577,34 @@ auto links_command::build(const std::string& name, dpp::snowflake application_id
     payload.add_option(set);
     payload.add_option(remove);
     payload.add_option(test);
+    payload.add_option(format);
     payload.add_option(panel);
     return payload;
 }
 
 auto links_command::autocomplete(const dpp::autocomplete_t& event) const -> void {
     const dpp::command_option* focused = focused_option(event.options);
-    if (focused == nullptr || focused->name != "domain" || event.owner == nullptr) return;
-
+    if (focused == nullptr || event.owner == nullptr) return;
     const auto* typed = std::get_if<std::string>(&focused->value);
+
+    // The formats used here before, so going back to one needs no retyping.
+    if (focused->name == "format") {
+        dpp::interaction_response reply(dpp::ir_autocomplete_reply);
+        std::size_t offered = 0;
+        for (const std::string& format : store_->replacement_formats(event.command.guild_id)) {
+            if (offered == domain_choices || util::character_count(format) > events::max_replacement_format_length) continue;
+            if (typed == nullptr || typed->empty() || format.contains(*typed)) {
+                const bool is_default = format == events::default_replacement_format;
+                reply.add_autocomplete_choice(dpp::command_option_choice(
+                    is_default ? util::truncate(std::format("{} (default)", format), 100) : format, is_default ? "default" : format));
+                ++offered;
+            }
+        }
+        event.owner->interaction_response_create(event.command.id, event.command.token, reply);
+        return;
+    }
+    if (focused->name != "domain") return;
+
     const std::string wanted = events::normalise_domain(typed == nullptr ? std::string_view{} : *typed).value_or(std::string{});
 
     dpp::interaction_response reply(dpp::ir_autocomplete_reply);
@@ -558,6 +633,8 @@ auto links_command::execute(const dpp::slashcommand_t& event) -> dpp::task<void>
         co_await this->remove(event);
     } else if (action == "test") {
         co_await this->test(event);
+    } else if (action == "format") {
+        co_await this->format(event);
     } else if (action == "panel") {
         co_await event.co_reply(result(event, render_url_panel(*store_, event.command.guild_id, 0)));
     } else {
@@ -609,7 +686,39 @@ auto links_command::test(const dpp::slashcommand_t& event) -> dpp::task<void> {
     const std::vector<events::url_rule> rules = store_->for_guild(guild);
     const bool opted_out = store_->opted_out(guild, event.command.get_issuing_user().id);
 
-    co_await event.co_reply(result(event, render_test(string_option(event, "text"), rules, opted_out, store_->enabled(guild))));
+    co_await event.co_reply(result(
+        event, render_test(string_option(event, "text"), rules, opted_out, store_->enabled(guild), store_->replacement_format(guild))));
+}
+
+auto links_command::format(const dpp::slashcommand_t& event) -> dpp::task<void> {
+    const dpp::snowflake guild = event.command.guild_id;
+    const std::string typed = string_option(event, "format");
+    const std::string current = store_->replacement_format(guild);
+
+    if (util::is_blank(typed)) {
+        co_await event.co_reply(result(event, render_format(current, store_->replacement_formats(guild))));
+        co_return;
+    }
+
+    const auto picked = pick_format(typed);
+    if (const auto* problem = std::get_if<std::string>(&picked)) {
+        co_await event.co_reply(refusal(event, *problem));
+        co_return;
+    }
+
+    const std::string& wanted = std::get<picked_format>(picked).format;
+    if (wanted == current) {
+        co_await event.co_reply(
+            result(event, render_format(current, store_->replacement_formats(guild), "Replacements here were already written that way.")));
+        co_return;
+    }
+
+    store_->set_replacement_format(guild, wanted);
+    util::log().info("replacement format in guild {} changed by {} from \"{}\" to \"{}\"", guild,
+                     describe_user(event.command.get_issuing_user()), current, wanted);
+    co_await event.co_reply(
+        result(event, render_format(wanted, store_->replacement_formats(guild),
+                                    "Done: replacements posted from now on are written this way. Ones already posted keep their format.")));
 }
 
 // --------------------------------------------------------------------------

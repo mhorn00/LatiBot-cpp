@@ -132,11 +132,15 @@ auto backfill_service::run(backfill_request request, progress_fn progress) -> dp
     // any rule are recognised by their shape, and added as they are learned.
     mirror_map mirrors = rules_->known_mirrors(request.guild_id);
 
+    // Likewise every format its replacements have been written in, since a
+    // message keeps the format it was posted in.
+    const std::vector<std::string> formats = rules_->replacement_formats(request.guild_id);
+
     const flag cancelled = cancel_flag(request.guild_id);
     std::int64_t next_progress = progress_interval;
 
-    util::log().info("link stats recompute in guild {}: {} channel(s), {} mirror host(s) known", request.guild_id,
-                     request.channel_ids.size(), mirrors.size());
+    util::log().info("link stats recompute in guild {}: {} channel(s), {} mirror host(s) and {} format(s) known", request.guild_id,
+                     request.channel_ids.size(), mirrors.size(), formats.size());
 
     for (const dpp::snowflake channel : request.channel_ids) {
         if (cancelled->load()) {
@@ -145,7 +149,12 @@ auto backfill_service::run(backfill_request request, progress_fn progress) -> dp
         }
 
         emote_scan emotes;
-        co_await scan_channel({.request = &request, .channel_id = channel, .mirrors = &mirrors, .cancelled = cancelled, .emotes = &emotes},
+        co_await scan_channel({.request = &request,
+                               .channel_id = channel,
+                               .mirrors = &mirrors,
+                               .formats = formats,
+                               .cancelled = cancelled,
+                               .emotes = &emotes},
                               report, progress, next_progress);
         if (report.cancelled) break;
         ++report.channels_done;
@@ -282,7 +291,7 @@ auto backfill_service::consider(const channel_scan& scan, const history_message&
         co_return;
     }
 
-    const legacy_match match = classify(message, request.bot_id, *scan.mirrors);
+    const legacy_match match = classify(message, request.bot_id, *scan.mirrors, scan.formats);
 
     switch (match.what) {
     case legacy_match::kind::not_ours:

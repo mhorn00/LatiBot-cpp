@@ -2,6 +2,7 @@
 
 #include "core/commands/registry.hpp"
 #include "core/ui/paginator.hpp"
+#include "links/replacement_format.hpp"
 #include "links/url_rules.hpp"
 
 #include <dpp/appcommand.h>
@@ -83,8 +84,22 @@ auto switch_url_replacement(events::url_rule_store& store, dpp::snowflake guild_
 /// (src/modules/links/docs/Url_Replacement.md §2.6). It works while replacement is
 /// off, so rules can be tried before anyone sees them, and says so when it
 /// is.
-[[nodiscard]] auto render_test(std::string_view content, std::span<const events::url_rule> rules, bool opted_out, bool enabled)
-    -> std::string;
+[[nodiscard]] auto render_test(std::string_view content, std::span<const events::url_rule> rules, bool opted_out, bool enabled,
+                               std::string_view format = events::default_replacement_format) -> std::string;
+
+/// A replacement format somebody asked for, checked.
+struct picked_format {
+    std::string format;
+};
+
+/// What `/links format` was asked to set, or why it cannot be: "default"
+/// is the default, and anything else has to pass `check_replacement_format`.
+[[nodiscard]] auto pick_format(std::string_view typed) -> std::variant<picked_format, std::string>;
+
+/// The answer to `/links format`: the format in use, what a replacement in
+/// it looks like, and the formats used here before, which a recompute still
+/// recognises. `note` opens it, when something was just changed or not.
+[[nodiscard]] auto render_format(std::string_view current, std::span<const std::string> used, std::string_view note = {}) -> std::string;
 
 /// One page of `/links list`.
 [[nodiscard]] auto render_url_rule_list(const events::url_rule_store& store, dpp::snowflake guild_id, int page) -> dpp::message;
@@ -124,7 +139,7 @@ private:
     events::url_rule_store* store_;
 };
 
-/// `/links enable | disable | list | set | remove | test | panel`
+/// `/links enable | disable | list | set | remove | test | format | panel`
 /// (src/modules/links/docs/Url_Replacement.md §2.6).
 class links_command final : public command {
 public:
@@ -143,6 +158,7 @@ private:
     auto set(const dpp::slashcommand_t& event) -> dpp::task<void>;
     auto remove(const dpp::slashcommand_t& event) -> dpp::task<void>;
     auto test(const dpp::slashcommand_t& event) -> dpp::task<void>;
+    auto format(const dpp::slashcommand_t& event) -> dpp::task<void>;
 
     command_info info_;
     events::url_rule_store* store_;

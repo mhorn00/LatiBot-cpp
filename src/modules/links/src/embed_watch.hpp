@@ -1,5 +1,6 @@
 #pragma once
 
+#include "links/replacement_format.hpp"
 #include "links/replacements.hpp"
 #include "links/url_rules.hpp"
 
@@ -86,11 +87,12 @@ struct watched_link {
 /// The URL `link` is on at this attempt.
 [[nodiscard]] auto current_url(const watched_link& link, std::size_t per_mirror) -> std::string;
 
-/// Our message: one `🔗 [_](link)` line per link, spoilered where the original
-/// was (src/modules/links/docs/Url_Replacement.md §2.2). The underscore is the whole
-/// visible text, which is what makes the preview, not the link, the thing
-/// people see.
-[[nodiscard]] auto render_replacement(std::span<const watched_link> links, std::size_t per_mirror) -> std::string;
+/// Our message: one line per link in the server's `format`, spoilered where
+/// the original was (src/modules/links/docs/Url_Replacement.md §2.2). The
+/// default is `🔗 [_](link)`, whose underscore is the whole visible text, so
+/// that the preview, not the link, is the thing people see.
+[[nodiscard]] auto render_replacement(std::span<const watched_link> links, std::size_t per_mirror,
+                                      std::string_view format = default_replacement_format) -> std::string;
 
 /// The note left when nothing embedded
 /// (src/modules/links/docs/Url_Replacement.md §2.4). It names the mirrors that were
@@ -126,6 +128,10 @@ struct watch_request {
     /// A Retry, which has to put the original's previews back off if it
     /// succeeds, since the failure turned them on.
     bool retry = false;
+
+    /// The format the message is written in, which the next try's edit keeps
+    /// to (links/replacement_format.hpp).
+    std::string format = std::string(default_replacement_format);
 };
 
 /// Follows replacement messages until each link has a preview or has run out

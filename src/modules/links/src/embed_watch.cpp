@@ -77,13 +77,11 @@ auto current_url(const watched_link& link, std::size_t per_mirror) -> std::strin
     return mirror_url(link.link, link.attempt / at_least_one(per_mirror));
 }
 
-auto render_replacement(std::span<const watched_link> links, std::size_t per_mirror) -> std::string {
+auto render_replacement(std::span<const watched_link> links, std::size_t per_mirror, std::string_view format) -> std::string {
     std::string content;
     for (const watched_link& link : links) {
         if (!content.empty()) content.push_back('\n');
-
-        const std::string target = std::format("[_]({})", current_url(link, per_mirror));
-        content += link.link.spoilered ? std::format("🔗 ||{}||", target) : std::format("🔗 {}", target);
+        content += render_replacement_line(format, current_url(link, per_mirror), link.link.spoilered);
     }
     return content;
 }
@@ -245,7 +243,7 @@ auto embed_tracker::tick() -> std::vector<embed_action> {
             util::log().debug("no preview yet for message {}; trying again", entry->first);
             actions.emplace_back(edit_replacement{.channel_id = state.request.channel_id,
                                                   .message_id = state.request.message_id,
-                                                  .content = render_replacement(state.links, per_mirror),
+                                                  .content = render_replacement(state.links, per_mirror, state.request.format),
                                                   .failed = false});
             state.deadline = now + timeout_;
             ++entry;

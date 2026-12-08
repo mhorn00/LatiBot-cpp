@@ -73,8 +73,11 @@ enum class legacy_format : std::uint8_t {
     dot = 4,
     /// `🔗 [.](link)`.
     link_dot = 5,
-    /// `🔗 [_](link)`, which is still the format today.
+    /// `🔗 [_](link)`, the default format.
     link_underscore = 6,
+    /// A format a server picked with `/links format`
+    /// (links/replacement_format.hpp).
+    chosen = 7,
 };
 
 /// What a history message turned out to be.
@@ -116,7 +119,13 @@ struct legacy_match {
 /// ever replacements, and a copy of a message is one only when it answers a
 /// link (`kind::unconfirmed`). The format then says where to look for the
 /// original.
-[[nodiscard]] auto classify(const history_message& message, dpp::snowflake bot_id, const mirror_map& mirrors) -> legacy_match;
+///
+/// `formats` are every format the server has had (`replacement_formats`). A
+/// message whose every line is in one of them is a replacement whatever its
+/// mirror, unless that format is only the link, which is no more telling
+/// than a copy of a message and so `kind::unconfirmed` without a known mirror.
+[[nodiscard]] auto classify(const history_message& message, dpp::snowflake bot_id, const mirror_map& mirrors,
+                            std::span<const std::string> formats = {}) -> legacy_match;
 
 /// One link a replacement put in place of another.
 struct replaced_link {

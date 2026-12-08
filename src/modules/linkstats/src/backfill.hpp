@@ -154,7 +154,8 @@ inline constexpr std::int64_t progress_interval = 500;
 /// Re-running is safe: every message's rows are rebuilt, not added to.
 ///
 /// Recognising them does not depend on today's URL rules: a mirror that
-/// broke years ago is in none of them. See `classify`.
+/// broke years ago is in none of them. Nor on today's format: every format
+/// the guild has had is tried. See `classify`.
 ///
 /// One runs per guild at a time. `begin` claims the guild, `cancel` asks a
 /// running one to stop at the next page, and `end` releases it.
@@ -203,6 +204,9 @@ private:
 
         /// Every mirror known, including the ones this run has learned.
         mirror_map* mirrors;
+
+        /// Every format the guild's replacements have been written in.
+        std::span<const std::string> formats;
         flag cancelled;
         emote_scan* emotes;
     };

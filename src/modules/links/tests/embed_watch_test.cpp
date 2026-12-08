@@ -723,3 +723,43 @@ TEST_CASE("a link too long to post is dropped rather than failing the post", "[l
     REQUIRE(result.actions.size() == 1);
     CHECK(std::get<latibot::events::replace_links>(result.actions[0]).links.size() == 1);
 }
+
+// --------------------------------------------------------------------------
+// The server's format
+// --------------------------------------------------------------------------
+
+TEST_CASE("the stage writes in the server's format, and every next try keeps to it", "[links]") {
+    fixture test;
+    test.rules.set(guild,
+                   {.domain = "x.com",
+                    .mirrors = {{.host = "fxtwitter.com", .translate_suffix = ""}, {.host = "vxtwitter.com", .translate_suffix = ""}}});
+    test.rules.set_replacement_format(guild, "-# [↗]({url})");
+    const latibot::events::url_replacer stage(test.rules);
+
+    const auto result = stage(link_message("look https://x.com/a/status/1"));
+    REQUIRE(result.actions.size() == 1);
+    const auto& wanted = std::get<latibot::events::replace_links>(result.actions[0]);
+    CHECK(wanted.format == "-# [↗]({url})");
+
+    // A format changed while a replacement is being tried does not change it.
+    test.rules.set_replacement_format(guild, "{url}");
+    test.record(wanted.links);
+    auto watching = request(wanted.links);
+    watching.format = wanted.format;
+    CHECK(test.tracker.watch(watching).empty());
+    CHECK(only_edit(test.time_out()).content == "-# [↗](https://fxtwitter.com/a/status/1)");
+    CHECK(only_edit(test.time_out()).content == "-# [↗](https://vxtwitter.com/a/status/1)");
+}
+
+TEST_CASE("Retry writes in the format as it is now", "[links]") {
+    fixture test;
+    test.record({x_link()}, replacement_state::failed);
+    test.rules.set(guild, {.domain = "x.com", .mirrors = {{.host = "fixupx.com", .translate_suffix = ""}}});
+    test.rules.set_replacement_format(guild, "{spoiler}-# {url}{spoiler}");
+
+    const auto planned = latibot::events::plan_retry(test.replacements, test.rules, ours, guild);
+    REQUIRE(std::holds_alternative<latibot::events::retry_plan>(planned));
+    const auto& plan = std::get<latibot::events::retry_plan>(planned);
+    CHECK(plan.first.content == "-# https://fixupx.com/a/status/1");
+    CHECK(plan.request.format == "{spoiler}-# {url}{spoiler}");
+}
