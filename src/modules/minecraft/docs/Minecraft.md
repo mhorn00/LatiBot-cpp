@@ -135,8 +135,11 @@ minute for the performance and durations. A deleted message is forgotten.
 JSON-RPC 2.0 over a WebSocket (`websocket_transport`, ixwebsocket over the
 bot's OpenSSL), with `Authorization: Bearer <secret>`. DPP's own WebSocket
 client can't send that header. With `wss://`, the certificate in
-`management_certificate` is the only one trusted; main's is self-signed,
-with main's IP address in it, so the name is checked as well.
+`management_certificate` is the only one trusted. The server's name is
+checked against it, except when the URL's host is an IP address, as main's
+is: ixwebsocket compares the host with a certificate's DNS names only, so an
+address in its IP names would fail. Main's certificate is self-signed and
+can't sign others, so pinning it is the check (`checks_server_name`).
 
 - Connecting waits for Discord's `ready`, then reconnects by itself, waiting
   from 1 up to 30 seconds between tries; a server that's down is logged
