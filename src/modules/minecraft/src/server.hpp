@@ -93,6 +93,10 @@ public:
     /// Sends a DM, for the watches. Set by the module; tests capture it.
     std::function<void(dpp::snowflake user, std::string text)> direct_message;
 
+    /// The emotes chat in the feed can show, from the bot's copies; unset,
+    /// `:name:` stays text (src/modules/minecraft/docs/Minecraft.md §4.1).
+    emote_lookup find_emote;
+
     // ------------------------------------------------------------------
     // What the commands do
     // ------------------------------------------------------------------

@@ -335,7 +335,7 @@ auto minecraft_server::handle(const server_event& event) -> void {
         return;
     }
 
-    if (auto text = render_feed(event, config_.name, session)) announce(std::move(*text));
+    if (auto text = render_feed(event, config_.name, session, find_emote)) announce(std::move(*text));
     if (std::holds_alternative<started>(event) || std::holds_alternative<stopping>(event) || std::holds_alternative<joined>(event) ||
         std::holds_alternative<left>(event)) {
         mark_live_dirty();

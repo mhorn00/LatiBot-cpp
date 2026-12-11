@@ -447,6 +447,31 @@ auto reaction_store::copy_of(std::string_view emoji_key) const -> std::optional<
     return emoji_copy{.id = query.get<dpp::snowflake>(0), .name = query.get<std::string>(1), .animated = query.get<bool>(2)};
 }
 
+auto reaction_store::copy_named(std::string_view name) const -> std::optional<emoji_copy> {
+    if (name.empty()) return std::nullopt;
+
+    // The emojis that were called that, best first: a later id is a newer
+    // emoji, such as one deleted and added again.
+    std::vector<std::string> keys;
+    {
+        auto query = db_->prepare(
+            "SELECT emoji_key FROM emojis WHERE emoji_key LIKE 'c:%' AND name = ?1 COLLATE NOCASE "
+            "ORDER BY name = ?1 DESC, CAST(substr(emoji_key, 3) AS INTEGER) DESC",
+            name);
+        while (query.step())
+            keys.push_back(query.get<std::string>(0));
+    }
+    for (const auto& key : keys) {
+        if (auto copy = copy_of(key)) return copy;
+    }
+
+    auto query = db_->prepare(
+        "SELECT copy_id, name, animated FROM emoji_copies WHERE name = ?1 COLLATE NOCASE ORDER BY name = ?1 DESC, created_at DESC LIMIT 1",
+        name);
+    if (!query.step()) return std::nullopt;
+    return emoji_copy{.id = query.get<dpp::snowflake>(0), .name = query.get<std::string>(1), .animated = query.get<bool>(2)};
+}
+
 // --------------------------------------------------------------------------
 // Aliases
 // --------------------------------------------------------------------------

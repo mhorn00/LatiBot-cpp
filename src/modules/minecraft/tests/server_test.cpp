@@ -170,6 +170,16 @@ TEST_CASE("lati-core's chat and deaths reach the feed", "[minecraft]") {
     CHECK(test.feed_posts() == std::vector<std::string>{"**<Steve>** hi all", "💀 Steve fell from a high place"});
 }
 
+TEST_CASE("chat in the feed shows the emotes the bot has", "[minecraft]") {
+    harness test;
+    test.server->find_emote = [](std::string_view name) -> std::optional<std::string> {
+        return name == "wave" ? std::optional<std::string>("<:wave:77>") : std::nullopt;
+    };
+    test.connect(true, nlohmann::json::array({steve}));
+    test.transport.notify("lati-core:notification/players/chat", {{"player", steve}, {"text", "hi :wave: :nope:"}, {"kind", "chat"}});
+    CHECK(test.feed_posts() == std::vector<std::string>{"**<Steve>** hi <:wave:77> :nope:"});
+}
+
 TEST_CASE("a watcher hears once that someone joined, and not about their own accounts", "[minecraft]") {
     harness test;
     test.connect(true, nlohmann::json::array());

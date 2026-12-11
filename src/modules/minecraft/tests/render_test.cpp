@@ -6,7 +6,9 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <chrono>
+#include <optional>
 #include <string>
+#include <string_view>
 
 using namespace latibot::minecraft;
 using namespace std::chrono_literals;
@@ -148,4 +150,26 @@ TEST_CASE("a ban shows who, why, until when and by whom", "[minecraft]") {
     const nlohmann::json ban = {
         {"player", {{"name", "Griefer"}}}, {"reason", "lava"}, {"expires", "2026-12-12T05:00:00Z"}, {"source", "Discord: Lati"}};
     CHECK(render_ban(ban) == "**Griefer** — lava · until 2026-12-12T05:00 · by Discord: Lati");
+}
+
+TEST_CASE("an emote the bot has shows in chat, matched by name, and the rest stays text", "[minecraft]") {
+    const emote_lookup emotes = [](std::string_view name) -> std::optional<std::string> {
+        if (name == "kekw") return "<:kekw_2:902>";
+        if (name == "party_parrot") return "<a:party_parrot:903>";
+        return std::nullopt;
+    };
+    CHECK(render_chat_text("lol :kekw:", emotes) == "lol <:kekw_2:902>");
+    CHECK(render_chat_text(":party_parrot::kekw:", emotes) == "<a:party_parrot:903><:kekw_2:902>");
+    // Underscores outside an emote are still escaped, and one the bot
+    // doesn't have stays as written.
+    CHECK(render_chat_text("a_b :nope: :kekw:", emotes) == "a\\_b :nope: <:kekw_2:902>");
+    // A colon that closes something else can open an emote.
+    CHECK(render_chat_text("at 12:30 :kekw:", emotes) == "at 12:30 <:kekw_2:902>");
+    CHECK(render_chat_text("::kekw:: :kekw", emotes) == ":<:kekw_2:902>: :kekw");
+    // Not a name Discord allows: too short, or with other characters.
+    CHECK(render_chat_text(":k: :ke kw:", emotes) == ":k: :ke kw:");
+    // Without the bot's copies, it's all text.
+    CHECK(render_chat_text("lol :kekw:", {}) == "lol :kekw:");
+    CHECK(render_feed(server_events::chat{.who = {.id = {}, .name = "Steve"}, .text = "gg :kekw:", .emote = false}, "main", std::nullopt,
+                      emotes) == "**<Steve>** gg <:kekw_2:902>");
 }

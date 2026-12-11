@@ -29,7 +29,7 @@ module registers, so this table cannot fall behind the code.
 | Config section | `linkstats.emoji_copy_min_uses`, 1 by default; 0 turns copying off | ✓ |
 | Environment | LATIBOT_DEBUG_RECOMPUTE_BOT_ID, Debug builds only: whose replacements a recompute reads | |
 | Libraries | OpenSSL's crypto, for the hash that tells two emoji images apart | |
-| Capabilities | offers none, uses none | |
+| Capabilities | offers emoji_catalog (core/capabilities/emoji_catalog.hpp): its copies of emojis by their original names, which minecraft uses for emotes in chat; uses model_tools, when offered | |
 | Requires | links | |
 
 ## Files
