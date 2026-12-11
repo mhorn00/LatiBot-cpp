@@ -110,7 +110,7 @@ TEST_CASE("lati-core's chat, deaths, advancements and restarts, as it sends them
 
 TEST_CASE("what main offers, from its own rpc.discover", "[minecraft]") {
     // Recorded from main (Minecraft 26.3, protocol 3.1.0) on 2026-12-10.
-    std::ifstream file(std::filesystem::path(LATIBOT_MODULE_DIR) / "tests" / "data" / "discover_26_3.json");
+    std::ifstream file(std::filesystem::path(LATIBOT_MODULE_DIR) / "tests" / "fixtures" / "discover_26_3.json");
     REQUIRE(file);
     const nlohmann::json schema = nlohmann::json::parse(file);
     const std::vector<std::string> offered = discovered_methods(schema);

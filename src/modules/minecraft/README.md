@@ -59,4 +59,4 @@ module registers, so this table cannot fall behind the code.
 | `src/control.hpp`, `.cpp` | the control command for start, stop, restart and status |
 | `src/accounts.hpp`, `.cpp` | its tables: linked accounts and watches |
 | `src/worker.hpp` | a thread for blocking work: RCON and the control command |
-| `tests/` | `latibot_minecraft_tests`; `tests/data/discover_26_3.json` is main's `rpc.discover`, from 2026-12-10 |
+| `tests/` | `latibot_minecraft_tests`; `tests/fixtures/discover_26_3.json` is main's `rpc.discover`, from 2026-12-10 |
