@@ -55,6 +55,7 @@ $modules = [ordered]@{
     'soundboard' = @()
     'emotes'     = @()
     'ideas'      = @()
+    'minecraft'  = @()
 }
 
 function Get-Switches([string[]] $off) {

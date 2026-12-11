@@ -60,6 +60,10 @@ find_package(OpenSSL REQUIRED)
 find_package(SQLite3 REQUIRED)
 find_package(ctre REQUIRED)
 find_package(PCRE2 REQUIRED)
+# The minecraft module's WebSocket client. Found here rather than in the
+# module, so the tests and the executable, which link the module from other
+# directories, see its target too.
+find_package(ixwebsocket REQUIRED)
 # DPP, built from third_party/DPP by conan/dpp/conanfile.py, once per
 # configuration rather than once per build folder.
 find_package(dpp REQUIRED)

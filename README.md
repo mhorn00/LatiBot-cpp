@@ -614,6 +614,8 @@ it is built, and what was decided and why.
 | `/urltoggle` | have your own links left alone, or not |
 | `/idea` | suggest something for the bot; anybody can |
 | `/ideas` | `list`, `show`, `mark`, `edit`, `remove`, `export` — read and sort the suggestions |
+| `/mc` | `status`, `link`, `unlink`, `accounts`, `watch`, `unwatch`, `watches` — the Minecraft server, for anybody in a trusted server |
+| `/mcadmin` | `start`, `stop`, `restart`, `save`, `command`, `kick`, `ban`, `unban`, `bans`, `setting`, `gamerule`, `feed`, `livestatus`, `link`, `unlink`, `accounts` — run the Minecraft server |
 | `/linkstats` | `top`, `user`, `reactions`, `duplicates`, `alias`, `recompute`, `images` — reactions on replaced links, and on images where counted |
 | `/llm` | `status`, `on`, `off`, `model`, `settings`, and groups for the `personality`, `system` and `style` documents, advanced `trigger`s, the `blacklist` and `persona`s — the language model |
 | `/memory` | `list`, `forget`, `clear` — what the language model remembers |
@@ -746,7 +748,7 @@ nothing is exclusive to the editor.
 ```
 CMakeLists.txt      top-level build definition
 CMakePresets.json   default / asan / fuzz / core-only presets, and their workflows
-conanfile.py        Conan recipe: dpp, openssl, sqlite3, ctre, catch2
+conanfile.py        Conan recipe: dpp, openssl, sqlite3, ctre, pcre2, ixwebsocket, catch2
 conan/dpp/          the recipe that builds DPP from the third_party/DPP submodule
 config.example.json what the bot writes as config.json on its first run
 .env.example        the environment variables, to copy to .env

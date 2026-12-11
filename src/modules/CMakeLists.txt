@@ -60,3 +60,8 @@ option(LATIBOT_WITH_IDEAS "Build the ideas module: /idea and /ideas, a suggestio
 if(LATIBOT_WITH_IDEAS)
     add_subdirectory(ideas)
 endif()
+
+option(LATIBOT_WITH_MINECRAFT "Build the minecraft module: /mc and /mcadmin, and a Minecraft server's feed" ON)
+if(LATIBOT_WITH_MINECRAFT)
+    add_subdirectory(minecraft)
+endif()

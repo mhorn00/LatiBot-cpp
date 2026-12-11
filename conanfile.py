@@ -21,6 +21,11 @@ class LatiBotConan(ConanFile):
         "pcre2/*:build_pcre2_16": False,
         "pcre2/*:build_pcre2_32": False,
         "pcre2/*:build_pcre2grep": False,
+        # The Minecraft module's WebSocket client: TLS through the same
+        # OpenSSL as everything else, rather than mbedTLS, and no
+        # permessage-deflate, which the management server does not offer.
+        "ixwebsocket/*:tls": "openssl",
+        "ixwebsocket/*:with_zlib": False,
     }
 
     def requirements(self):
@@ -28,13 +33,19 @@ class LatiBotConan(ConanFile):
         # first with `conan export conan/dpp`. It brings zlib and opus.
         self.requires("dpp/10.1.6")
         # The same OpenSSL DPP links; LatiBot hashes emoji images with it.
-        self.requires("openssl/3.6.4")
+        # Forced, since ixwebsocket's recipe asks for 3.5.x, and one OpenSSL
+        # serves both.
+        self.requires("openssl/3.6.4", force=True)
         self.requires("sqlite3/3.53.4")
         # Compile-time regular expressions, used by the URL scanner (plan v4 §9.1).
         self.requires("ctre/3.11.0")
         # Run-time regular expressions, for trigger patterns: unlike std::regex
         # it has match limits and does not recurse on the stack.
         self.requires("pcre2/10.47")
+        # A WebSocket client, for the Minecraft server's management protocol
+        # (src/modules/minecraft/docs/Minecraft.md §5): DPP's own cannot send
+        # the Authorization header it needs.
+        self.requires("ixwebsocket/11.4.6")
 
     def build_requirements(self):
         self.test_requires("catch2/3.16.0")

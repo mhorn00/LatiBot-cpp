@@ -38,7 +38,7 @@ namespace {
 /// Modules with tables that came after migration 15: the old migrations
 /// never made anything of theirs, so they have nothing to compare or adopt,
 /// and make their tables new on every database.
-constexpr std::array<std::string_view, 1> born_after_adoption{"ideas"};
+constexpr std::array<std::string_view, 2> born_after_adoption{"ideas", "minecraft"};
 
 auto born_after(std::string_view module) -> bool {
     return std::ranges::find(born_after_adoption, module) != born_after_adoption.end();

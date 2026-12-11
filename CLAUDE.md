@@ -45,7 +45,7 @@ The bot is split into a **core** and **feature modules**, each a static library.
 
 - `src/app/main.cpp`: the executable.
 - `src/core/`: the host. Public headers are in `include/core/`, private ones in `src/`, and its tests in `tests/`. The core holds config, the SQLite database and migrations, the command registry, the message pipeline, panels/UI, logging, and the **ports** (`core/ports/`: `discord_gateway`, `http_client`, `clock`, ...), which are narrow interfaces over DPP so that tests can use the mocks in `tests/mocks/`.
-- `src/modules/<name>/`: voice, dectalk, music, llm, triggers, nicknames, midnight, links, linkstats, soundboard, emotes, ideas. Each is declared with `latibot_module(...)` (`cmake/modules.cmake`), has a switch `LATIBOT_WITH_<NAME>`, and is added in dependency order in `src/modules/CMakeLists.txt`. Voice has no switch: it is built when dectalk or music is.
+- `src/modules/<name>/`: voice, dectalk, music, llm, triggers, nicknames, midnight, links, linkstats, soundboard, emotes, ideas, minecraft. Each is declared with `latibot_module(...)` (`cmake/modules.cmake`), has a switch `LATIBOT_WITH_<NAME>`, and is added in dependency order in `src/modules/CMakeLists.txt`. Voice has no switch: it is built when dectalk or music is.
 
 **Module lifecycle** (`core/modules/module.hpp`). CMake generates `enabled_modules.cpp`, which calls each enabled module's `make_module(host&)` in dependency order. Startup then goes:
 
