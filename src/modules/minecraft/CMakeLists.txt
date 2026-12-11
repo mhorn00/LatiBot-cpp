@@ -24,4 +24,5 @@ latibot_module(minecraft CONFIG
         tests/render_test.cpp
         tests/rpc_test.cpp
         tests/server_test.cpp
+        tests/websocket_transport_test.cpp
 )

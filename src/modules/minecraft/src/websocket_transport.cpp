@@ -6,6 +6,8 @@
 #include <ixwebsocket/IXSocketTLSOptions.h>
 #include <ixwebsocket/IXWebSocket.h>
 
+#include <algorithm>
+#include <cctype>
 #include <utility>
 
 namespace latibot::minecraft {
@@ -19,7 +21,44 @@ constexpr std::uint32_t longest_retry_ms = 30'000;
 /// find a dead one sooner.
 constexpr int ping_seconds = 30;
 
+/// The host in `scheme://host:port/path`: an IPv6 address keeps its brackets.
+auto url_host(std::string_view url) -> std::string_view {
+    if (const auto scheme = url.find("://"); scheme != std::string_view::npos) url.remove_prefix(scheme + 3);
+    if (url.starts_with('[')) {
+        const auto close = url.find(']');
+        return close == std::string_view::npos ? url : url.substr(0, close + 1);
+    }
+    return url.substr(0, url.find_first_of(":/?#"));
+}
+
+/// Four dot-separated numbers from 0 to 255.
+auto is_ipv4(std::string_view host) -> bool {
+    int parts = 0;
+    while (true) {
+        const auto dot = host.find('.');
+        const auto part = host.substr(0, dot);
+        if (part.empty() || part.size() > 3 ||
+            !std::ranges::all_of(part, [](char c) { return std::isdigit(static_cast<unsigned char>(c)); })) {
+            return false;
+        }
+        int value = 0;
+        for (const char c : part)
+            value = value * 10 + (c - '0');
+        if (value > 255) return false;
+        ++parts;
+        if (dot == std::string_view::npos) break;
+        host.remove_prefix(dot + 1);
+    }
+    return parts == 4;
+}
+
 } // namespace
+
+auto checks_server_name(std::string_view url, std::string_view certificate_pem) -> bool {
+    if (certificate_pem.empty()) return true;
+    const auto host = url_host(url);
+    return !(host.starts_with('[') || is_ipv4(host));
+}
 
 websocket_transport::websocket_transport(options settings, text_handler on_text, state_handler on_state)
     : socket_(std::make_unique<ix::WebSocket>()) {
@@ -32,6 +71,7 @@ websocket_transport::websocket_transport(options settings, text_handler on_text,
         // PEM text rather than a path: ixwebsocket reads it as certificates
         // to trust when it starts with "-----BEGIN CERTIFICATE-----".
         if (!settings.certificate_pem.empty()) tls.caFile = settings.certificate_pem;
+        tls.disable_hostname_validation = !checks_server_name(settings.url, settings.certificate_pem);
         socket_->setTLSOptions(tls);
     }
     socket_->setPingInterval(ping_seconds);

@@ -13,6 +13,14 @@ class WebSocket;
 
 namespace latibot::minecraft {
 
+/// Whether the TLS handshake checks the server's name against its
+/// certificate. Not when `certificate_pem` pins a certificate and the URL's
+/// host is an IP address: ixwebsocket would compare the address with the
+/// certificate's DNS names, never its IP addresses, and fail. The pinned
+/// certificate is then the only one trusted, so the check adds nothing
+/// (src/modules/minecraft/docs/Minecraft.md §5.1).
+auto checks_server_name(std::string_view url, std::string_view certificate_pem) -> bool;
+
 /// The connection to the management server: a WebSocket that authenticates
 /// with the server's secret, trusts the certificate it was given, and
 /// reconnects by itself, waiting longer each time up to half a minute
