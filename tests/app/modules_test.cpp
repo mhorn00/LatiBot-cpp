@@ -16,6 +16,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -33,6 +34,15 @@ using latibot::modules::module_list;
 using latibot::testing::test_host;
 
 namespace {
+
+/// Modules with tables that came after migration 15: the old migrations
+/// never made anything of theirs, so they have nothing to compare or adopt,
+/// and make their tables new on every database.
+constexpr std::array<std::string_view, 1> born_after_adoption{"ideas"};
+
+auto born_after(std::string_view module) -> bool {
+    return std::ranges::find(born_after_adoption, module) != born_after_adoption.end();
+}
 
 /// Every module the old migrations made tables for is built, or the
 /// comparison and adoption tests have nothing whole to compare.
@@ -165,7 +175,8 @@ TEST_CASE("every module's version 1 is exactly what migrations 1 to 15 built", "
         latibot::db::apply_schema(flattened, {.module = schema.module, .steps = schema.steps.first(1)});
     }
     for (const auto& each : modules) {
-        if (!each->schema().empty()) latibot::db::apply_schema(flattened, {.module = each->name(), .steps = each->schema().first(1)});
+        if (each->schema().empty() || born_after(each->name())) continue;
+        latibot::db::apply_schema(flattened, {.module = each->name(), .steps = each->schema().first(1)});
     }
 
     database legacy{std::filesystem::path(database::in_memory)};
@@ -221,7 +232,7 @@ TEST_CASE("an old database is brought to migration 15, then adopted with its dat
     test_host on_old;
     const module_list modules = latibot::modules::enabled_modules(on_old);
     for (const auto& each : modules) {
-        if (each->schema().empty()) continue;
+        if (each->schema().empty() || born_after(each->name())) continue;
         CHECK(latibot::db::apply_schema(old, {.module = each->name(), .steps = each->schema().first(1)}) == 1);
     }
 
@@ -241,7 +252,7 @@ TEST_CASE("adoption records every module of migration 15, and only those", "[app
         every.insert(schema.module);
     }
     for (const auto& each : modules) {
-        if (!each->schema().empty()) every.insert(each->name());
+        if (!each->schema().empty() && !born_after(each->name())) every.insert(each->name());
     }
     const std::set<std::string_view> adopted(latibot::db::adopted_modules().begin(), latibot::db::adopted_modules().end());
     CHECK(adopted == every);

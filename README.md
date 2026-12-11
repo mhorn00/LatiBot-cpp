@@ -612,6 +612,8 @@ it is built, and what was decided and why.
 | `/midnight` | `list`, `add`, `edit`, `remove`, `toggle` — a message at midnight |
 | `/links` | `enable`, `disable`, `list`, `set`, `remove`, `test`, `panel` — which links get a working preview |
 | `/urltoggle` | have your own links left alone, or not |
+| `/idea` | suggest something for the bot; anybody can |
+| `/ideas` | `list`, `show`, `mark`, `edit`, `remove`, `export` — read and sort the suggestions |
 | `/linkstats` | `top`, `user`, `reactions`, `duplicates`, `alias`, `recompute`, `images` — reactions on replaced links, and on images where counted |
 | `/llm` | `status`, `on`, `off`, `model`, `settings`, and groups for the `personality`, `system` and `style` documents, advanced `trigger`s, the `blacklist` and `persona`s — the language model |
 | `/memory` | `list`, `forget`, `clear` — what the language model remembers |
