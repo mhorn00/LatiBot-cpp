@@ -351,3 +351,43 @@ TEST_CASE("the duplicates menus show each emote's picture once the bot has a cop
     CHECK(options[1].emoji.id.empty());
     CHECK(shown.content.contains("<:kekw:901>"));
 }
+
+TEST_CASE("a copy is found by the name of the emoji it stands for, not its own", "[linkstats]") {
+    fixture test;
+    // Two kekws with different pictures; the second's copy had to be renamed.
+    // A third emote is really called kekw_2.
+    test.react(1, "kekw", 1);
+    test.react(2, "kekw", 1);
+    test.react(3, "kekw_2", 1);
+    test.react(4, "Pog", 1);
+    test.react(5, "gone", 1);
+    test.store.record_image("c:1", image_state::fetched, "hash-one", false, day_one);
+    test.store.record_image("c:2", image_state::fetched, "hash-two", false, day_one);
+    test.store.record_image("c:3", image_state::fetched, "hash-three", true, day_one);
+    test.store.record_image("c:4", image_state::fetched, "hash-four", false, day_one);
+    test.store.record_image("c:5", image_state::lost, std::nullopt, false, day_one);
+    test.store.add_copy({.image_sha256 = "hash-one", .copy_id = dpp::snowflake{901}, .name = "kekw"}, false, day_one);
+    test.store.add_copy({.image_sha256 = "hash-two", .copy_id = dpp::snowflake{902}, .name = "kekw_2"}, false, day_one);
+    test.store.add_copy({.image_sha256 = "hash-three", .copy_id = dpp::snowflake{903}, .name = "kekw_2_3"}, true, day_one);
+    test.store.add_copy({.image_sha256 = "hash-four", .copy_id = dpp::snowflake{904}, .name = "Pog"}, false, day_one);
+    // A copy whose emoji the statistics don't know by name.
+    test.store.add_copy({.image_sha256 = "hash-five", .copy_id = dpp::snowflake{905}, .name = "orphan"}, false, day_one);
+
+    // Of the two kekws, the newer one.
+    CHECK(test.reactions.copy_named("kekw")->id == dpp::snowflake{902});
+    // kekw_2 is the emote called that, not the kekw copy renamed to it.
+    const auto renamed = test.reactions.copy_named("kekw_2");
+    REQUIRE(renamed.has_value());
+    CHECK(renamed->id == dpp::snowflake{903});
+    CHECK(renamed->name == "kekw_2_3");
+    CHECK(renamed->animated);
+    // Any case, an exact one first.
+    CHECK(test.reactions.copy_named("pog")->id == dpp::snowflake{904});
+    CHECK(test.reactions.copy_named("KEKW")->id == dpp::snowflake{902});
+    // A copy by its own name, when no emoji is called that.
+    CHECK(test.reactions.copy_named("orphan")->id == dpp::snowflake{905});
+    // Nothing for one with no copy, or no such emote.
+    CHECK_FALSE(test.reactions.copy_named("gone").has_value());
+    CHECK_FALSE(test.reactions.copy_named("nothing").has_value());
+    CHECK_FALSE(test.reactions.copy_named("").has_value());
+}

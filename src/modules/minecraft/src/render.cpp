@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <charconv>
 #include <cmath>
 #include <format>
@@ -169,8 +170,43 @@ auto render_status(const status_view& view, std::chrono::sys_seconds now) -> std
     return out;
 }
 
-auto render_feed(const server_event& event, std::string_view server, std::optional<std::chrono::seconds> session)
-    -> std::optional<std::string> {
+auto render_chat_text(std::string_view text, const emote_lookup& emotes) -> std::string {
+    if (!emotes) return util::plain_text(text);
+
+    // Discord's own rule for an emoji's name: 2 to 32 letters, digits and
+    // underscores.
+    const auto emote_name = [](std::string_view name) {
+        return name.size() >= 2 && name.size() <= 32 &&
+               std::ranges::all_of(name, [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; });
+    };
+
+    std::string out;
+    std::size_t plain_from = 0;
+    std::size_t search = 0;
+    while (true) {
+        const auto open = text.find(':', search);
+        if (open == std::string_view::npos) break;
+        const auto close = text.find(':', open + 1);
+        if (close == std::string_view::npos) break;
+        const auto name = text.substr(open + 1, close - open - 1);
+        std::optional<std::string> emote;
+        if (emote_name(name)) emote = emotes(name);
+        if (emote) {
+            out += util::plain_text(text.substr(plain_from, open - plain_from));
+            out += *emote;
+            plain_from = close + 1;
+            search = close + 1;
+        } else {
+            // The closing colon may open the next one: "12:30 :wave:".
+            search = close;
+        }
+    }
+    out += util::plain_text(text.substr(plain_from));
+    return out;
+}
+
+auto render_feed(const server_event& event, std::string_view server, std::optional<std::chrono::seconds> session,
+                 const emote_lookup& emotes) -> std::optional<std::string> {
     const std::string name = util::plain_text(server);
     return std::visit(
         [&](const auto& happened) -> std::optional<std::string> {
@@ -187,8 +223,8 @@ auto render_feed(const server_event& event, std::string_view server, std::option
                 return std::format("**{}** left the game", shown(happened.who));
             } else if constexpr (std::is_same_v<type, chat>) {
                 if (happened.text.empty()) return std::nullopt;
-                if (happened.emote) return std::format("\\* **{}** {}", shown(happened.who), util::plain_text(happened.text));
-                return std::format("**<{}>** {}", shown(happened.who), util::plain_text(happened.text));
+                if (happened.emote) return std::format("\\* **{}** {}", shown(happened.who), render_chat_text(happened.text, emotes));
+                return std::format("**<{}>** {}", shown(happened.who), render_chat_text(happened.text, emotes));
             } else if constexpr (std::is_same_v<type, died>) {
                 const std::string message = happened.message.empty() ? shown(happened.who) + " died" : util::plain_text(happened.message);
                 return std::format("💀 {}", message);

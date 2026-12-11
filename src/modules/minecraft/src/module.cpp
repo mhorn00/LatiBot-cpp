@@ -1,7 +1,9 @@
 #include "minecraft/module.hpp"
 
 #include "accounts.hpp"
+#include "core/capabilities/emoji_catalog.hpp"
 #include "core/commands/registry.hpp"
+#include "core/modules/capability_registry.hpp"
 #include "core/modules/host.hpp"
 #include "core/util/env.hpp"
 #include "core/util/log.hpp"
@@ -99,6 +101,11 @@ public:
     auto start(modules::host& bot) -> void override {
         bot.slash_commands().add(std::make_unique<mc_command>(server_, bot.bootstrap()));
         bot.slash_commands().add(std::make_unique<mcadmin_command>(server_, bot.bootstrap()));
+
+        // Emotes in chat, from the bot's copies when linkstats is built in.
+        if (const auto* emojis = bot.capabilities().find<capabilities::emoji_catalog>()) {
+            server_.find_emote = [emojis](std::string_view name) { return emojis->find(name); };
+        }
 
         server_.direct_message = [&bot](dpp::snowflake user, std::string text) {
             dpp::message message(text);

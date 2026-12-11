@@ -514,6 +514,18 @@ Discord's limits on making emojis. For each emoji:
 or failing that, one of an emoji it is merged with. The menus in `duplicates`
 draw the copies as well, which they cannot do with other servers' emojis.
 
+### 10.4 By name, for other modules
+
+Linkstats offers the copies as the `emoji_catalog` capability
+(`core/capabilities/emoji_catalog.hpp`), so a module can show `:name:`
+written where Discord wouldn't turn it into an emote, such as Minecraft's
+chat in its feed. `reaction_store::copy_named` matches the **original's**
+name, from `emojis`, so a copy renamed `kekw_2` after a clash is still found
+as `kekw`; then the copy of that emoji, as `copy_of` finds it. An exact name
+comes before one in another case; of several emojis with one name, the
+newest (the highest id). Failing every original, a copy whose own name it
+is.
+
 ## 11. Still to check in Discord
 
 None of this has met real Discord history yet:

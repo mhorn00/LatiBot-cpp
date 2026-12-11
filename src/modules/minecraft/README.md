@@ -39,7 +39,7 @@ module registers, so this table cannot fall behind the code.
 | Environment | `MINECRAFT_SECRET_<NAME>`, the management server's secret; `MINECRAFT_RCON_PASSWORD_<NAME>`, RCON's password | |
 | Programs | the control command, usually ssh, for starting, stopping and restarting | |
 | Permissions | none beyond sending messages | |
-| Capabilities | offers none, uses none | |
+| Capabilities | offers none; uses emoji_catalog, when offered (linkstats): `:name:` in chat shows as the emote. Without it, it stays text. | |
 | Requires | the core | |
 
 ## Files

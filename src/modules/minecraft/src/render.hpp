@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -63,10 +64,19 @@ struct status_view {
 
 [[nodiscard]] auto render_status(const status_view& view, std::chrono::sys_seconds now) -> std::string;
 
+/// The emote called `name` as a Discord message shows it, from the bot's
+/// copies; nothing when it has none.
+using emote_lookup = std::function<std::optional<std::string>(std::string_view name)>;
+
+/// Chat from the game for Discord: escaped, but with each `:name:` the bot
+/// has an emote for shown as that emote (src/modules/minecraft/docs/Minecraft.md §4.1).
+[[nodiscard]] auto render_chat_text(std::string_view text, const emote_lookup& emotes) -> std::string;
+
 /// What the feed channel says about an event; nothing for one it keeps
-/// quiet about. `session` is how long someone who left was on, when known.
-[[nodiscard]] auto render_feed(const server_event& event, std::string_view server, std::optional<std::chrono::seconds> session)
-    -> std::optional<std::string>;
+/// quiet about. `session` is how long someone who left was on, when known;
+/// `emotes` finds the emotes written in chat.
+[[nodiscard]] auto render_feed(const server_event& event, std::string_view server, std::optional<std::chrono::seconds> session,
+                               const emote_lookup& emotes = {}) -> std::optional<std::string>;
 
 /// The feed's world-upgrade message, as it goes: under way at `progress`,
 /// done, or failed with a reason.

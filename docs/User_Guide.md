@@ -1219,7 +1219,8 @@ operator.
 
 The **feed** posts, silently: the server going up and down, joins and
 leaves (with how long someone was on), and with lati-core, chat, deaths,
-advancements and scheduled restarts. A world upgrade after an update is one
+advancements and scheduled restarts. In chat, an emote written as
+`:kekw:` shows as the emote, when the bot has a copy of one by that name. A world upgrade after an update is one
 message with a progress bar. If the bot loses touch with the server without
 it saying it was stopping, the feed says so after a minute. In a **bridged**
 feed channel, what people write goes into the game as

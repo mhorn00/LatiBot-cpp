@@ -225,6 +225,14 @@ public:
     /// one. Nothing when there is none.
     [[nodiscard]] auto copy_of(std::string_view emoji_key) const -> std::optional<emoji_copy>;
 
+    /// The bot's copy to show for `:name:` written somewhere else, such as
+    /// Minecraft's chat: the copy of a custom emoji whose own name that is,
+    /// as `copy_of` finds it, whatever the copy is called after a clash with
+    /// another; failing that, a copy itself called that. A name matching
+    /// exactly comes before one matching in another case, and of emojis with
+    /// the same name the newest. Nothing when the bot has none.
+    [[nodiscard]] auto copy_named(std::string_view name) const -> std::optional<emoji_copy>;
+
     // -- Aliases ------------------------------------------------------------
 
     /// Counts `emoji` as `canonical` from now on, and in all history.

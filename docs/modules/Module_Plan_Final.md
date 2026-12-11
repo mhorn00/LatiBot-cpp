@@ -343,7 +343,7 @@ namespace.
 Keep them few and small. One that grows module-specific types becomes a
 bridge instead.
 
-There are six: `speech` (§5.3); since 2026-10-06 `link_replacements`,
+There are seven: `speech` (§5.3); since 2026-10-06 `link_replacements`,
 one call that links offers so the language model can leave replies to a
 replacement alone; `nickname_changes` and `bot_status`, for the model's
 `set_nickname` and `set_status`; since 2026-10-28 `model_tools`, which
@@ -356,7 +356,9 @@ guard the model has (its check model first, for an analysis). The advanced
 triggers moved to the triggers module with it, and the triggers, calling
 `take_over_answering`, decide every answer but conversation mode's; the
 model keeps every decision about whether it may speak. Neither module
-needs the other: without triggers, the model decides as before.
+needs the other: without triggers, the model decides as before. Since
+2026-12-11, `emoji_catalog`: linkstats' copies of emojis by their original
+names, so the minecraft module shows `:name:` in game chat as the emote.
 
 `model_tools` stands in for the bridge §5.1 foresaw for "an LLM tool that
 queues music": with eighteen tools across seven modules, one interface the

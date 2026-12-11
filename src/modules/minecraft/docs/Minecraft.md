@@ -114,6 +114,12 @@ To each trusted server's feed channel, silently (no notifications):
 
 Everything from the game is escaped: no markdown, and no `@` that pings.
 
+In chat, `:name:` becomes that emote when the bot has a copy of one by that
+name (`render_chat_text`), so players can use the servers' emotes. The
+copies are linkstats' (its `emoji_catalog`, Link_Stats.md §10.4), matched
+on the emote's original name, in any case. A name the bot has no emote for
+stays as written; without linkstats, every one does.
+
 ### 4.2 The chat bridge
 
 With `bridge` on, a message in the feed channel from a person (not a bot or

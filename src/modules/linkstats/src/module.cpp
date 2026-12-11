@@ -1,6 +1,7 @@
 #include "linkstats/module.hpp"
 
 #include "backfill.hpp"
+#include "core/capabilities/emoji_catalog.hpp"
 #include "core/capabilities/model_tools.hpp"
 #include "core/commands/registry.hpp"
 #include "core/config/bootstrap.hpp"
@@ -194,6 +195,22 @@ private:
     reaction_store* store_;
 };
 
+/// The bot's copies by the names of the emojis they stand for, for showing
+/// `:name:` where Discord would not (src/modules/linkstats/docs/Link_Stats.md §10).
+class copy_catalog final : public capabilities::emoji_catalog {
+public:
+    explicit copy_catalog(const reaction_store& reactions) : reactions_(&reactions) {}
+
+    [[nodiscard]] auto find(std::string_view name) const -> std::optional<std::string> override {
+        auto copy = reactions_->copy_named(name);
+        if (!copy) return std::nullopt;
+        return display_emoji({.key = "c:" + copy->id.str(), .name = copy->name, .animated = copy->animated, .copy = std::move(copy)});
+    }
+
+private:
+    const reaction_store* reactions_;
+};
+
 class linkstats_module final : public modules::module {
 public:
     explicit linkstats_module(modules::host& bot)
@@ -209,10 +226,15 @@ public:
           backfill_(bot.gateway(), rules_, replacements_, reactions_, progress_, bot.clock()),
           copies_(bot.database()),
           copier_(copies_, bot.http(), bot.gateway(), bot.clock(), config_.emoji_copy_min_uses),
+          catalog_(reactions_),
           panel_(reactions_) {}
 
     [[nodiscard]] auto name() const -> std::string_view override { return module_name; }
     [[nodiscard]] auto schema() const -> std::span<const db::migration> override { return linkstats_steps; }
+
+    auto offer(modules::capability_registry& offered) -> void override {
+        offered.offer<capabilities::emoji_catalog>(catalog_, module_name);
+    }
 
     auto start(modules::host& bot) -> void override {
         // A warning rather than info: it changes what a recompute records,
@@ -331,6 +353,7 @@ private:
     backfill_service backfill_;
     emoji_copy_store copies_;
     emoji_copier copier_;
+    copy_catalog catalog_;
     stats_panel panel_;
 };
 
