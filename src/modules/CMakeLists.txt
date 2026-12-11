@@ -55,3 +55,8 @@ option(LATIBOT_WITH_EMOTES "Build the emotes module: Steal this emote" ON)
 if(LATIBOT_WITH_EMOTES)
     add_subdirectory(emotes)
 endif()
+
+option(LATIBOT_WITH_IDEAS "Build the ideas module: /idea and /ideas, a suggestion box for the bot" ON)
+if(LATIBOT_WITH_IDEAS)
+    add_subdirectory(ideas)
+endif()

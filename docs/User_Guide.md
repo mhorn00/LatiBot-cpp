@@ -43,6 +43,7 @@ stays as the record of how the port was designed.
 | 🔗 | [`/urltoggle`](#urltoggle) | Have your own links left alone | [links](../src/modules/links/README.md) | [URL replacement](../src/modules/links/docs/Url_Replacement.md) |
 | 📊 | [`/linkstats`](#linkstats) | Who gets the most reactions on replaced links | [linkstats](../src/modules/linkstats/README.md) | [Link stats](../src/modules/linkstats/docs/Link_Stats.md) |
 | 😼 | [Steal this emote](#steal-this-emote-apps-menu) | Add a message's custom emotes and stickers to a server | [emotes](../src/modules/emotes/README.md) | [Steal this emote](../src/modules/emotes/docs/Steal_Emote.md) |
+| 💡 | [`/idea`, `/ideas`](#ideas) | Suggest something for the bot; the admins read, sort and export the suggestions | [ideas](../src/modules/ideas/README.md) | [Ideas](../src/modules/ideas/docs/Ideas.md) |
 | 🧠 | [`/llm`](#llm) | Turn the language model on, choose it, edit its personality | [llm](../src/modules/llm/README.md) | [Language model](../src/modules/llm/docs/Language_Model.md) |
 | 🧠 | [`/memory`](#memory) | What the language model remembers | [llm](../src/modules/llm/README.md) | [Language model](../src/modules/llm/docs/Language_Model.md) |
 | 🛑 | [The goodbye phrase](#the-goodbye-phrase) | Stop the bot by saying so, no slash command | — | [Basic commands](../src/core/docs/Basic_Commands.md#3-the-goodbye-phrase) |
@@ -114,6 +115,7 @@ as subsections, rather than renumbering.
 | [Music](../src/modules/music/docs/Music.md) | `/music` and `/m`, the queue, yt-dlp and ffmpeg, and the mixer that pauses music for speech |
 | [Soundboard](../src/modules/soundboard/docs/Soundboard.md) | `/soundboard`, the sounds the bot can see, and making them voice messages with ffmpeg |
 | [Steal this emote](../src/modules/emotes/docs/Steal_Emote.md) | Adding a message's custom emotes and stickers to a server, from its Apps menu |
+| [Ideas](../src/modules/ideas/docs/Ideas.md) | `/idea` and `/ideas`: the suggestion box, statuses, notes and the export |
 
 Features designed but not built are in [Planned.md](Planned.md).
 
@@ -1108,6 +1110,53 @@ Stops the bot replacing your links in this server, or starts it again.
 The choice is **kept**, per server. The Java bot's `/toggle` kept it in memory,
 so every restart quietly undid everyone's choice, and it let anyone toggle
 anyone.
+
+### Ideas
+
+A suggestion box for the bot. Anybody writes an idea down with `/idea`. The
+server's admins go through them with `/ideas`.
+
+#### `/idea`
+
+| | |
+|---|---|
+| **Module** | [ideas](../src/modules/ideas/README.md) |
+| **Who** | anybody |
+| **Where** | servers only |
+| **Bot needs** | nothing |
+
+`/idea idea:<text>`, up to 1000 characters. Replies `thanks, that's idea #12.
+The admins will look it over.`, privately. The idea is kept with who
+suggested it and when, and starts out `open`.
+
+#### `/ideas`
+
+| | |
+|---|---|
+| **Module** | [ideas](../src/modules/ideas/README.md) |
+| **Who** | Manage Server, by default |
+| **Where** | servers only |
+| **Bot needs** | nothing |
+
+| Subcommand | Options | Reply |
+|---|---|---|
+| `list` | `status`: `active` (open and planned, the default), `open`, `planned`, `done`, `declined` or `all` | Ten to a page with ◀ / ▶: each idea's number, its status, the start of its text, who suggested it and when; 📝 marks one with a note. The heading counts every status |
+| `show` | `idea` (required) | The whole idea, who suggested it and when, its note, and when it last changed |
+| `mark` | `idea` (required) · `status` (required: `open`, `planned`, `done`, `declined`) · `note` | `idea #12 is planned` |
+| `edit` | `idea` (required) · `text` · `note`; at least one | The idea as it now reads |
+| `remove` | `idea` (required) | `gone: idea #12` |
+| `export` | `status`, as for `list` | A Markdown file, `ideas-active.md`, with each idea's number, status, text, who suggested it, the date and the note |
+
+`idea` autocompletes: numbers that start with what you typed come first, then
+ideas whose text contains it, newest first. Typing the number by hand, with or
+without `#`, works too.
+
+A `note` given to `mark` or `edit` replaces the old one. `-` clears it.
+Declining an idea keeps it, so when the same idea comes up again you can see
+why it was turned down. `remove` deletes it for good.
+
+Nobody is pinged: the list and `show` name who suggested each idea without
+notifying them, and an idea's text is shown in the list as plain text.
 
 ### Steal this emote (Apps menu)
 
