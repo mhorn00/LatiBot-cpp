@@ -6,6 +6,7 @@
         "pcre2/10.47#57374836d66f40f019fe4f84635b4c54%1790252929.986",
         "opus/1.6.1#7e0197357d52694054095d4c9a3afc10%1782819563.442",
         "openssl/3.6.4#bc460bf37686ccae86a15bfdce71be11%1787920038.176",
+        "ixwebsocket/11.4.6#165ca0f4266c78aaf11923b3e3f60f76%1762426573.487",
         "ctre/3.11.0#76a2e6416234562faeb526f925a5c1a8%1781881865.801",
         "catch2/3.16.0#95f400ca2fba9f0c5ce5aea6e6fe0055%1788523836.458"
     ],
@@ -15,5 +16,14 @@
         "cmake/4.4.3#8b46ce9dbf1937af1c05f19579c1f105%1789658722.203"
     ],
     "python_requires": [],
+    "overrides": {
+        "openssl/3.6.4#bc460bf37686ccae86a15bfdce71be11": [
+            null,
+            "openssl/3.6.4"
+        ],
+        "openssl/[>=3.5 <3.6]": [
+            "openssl/3.6.4#bc460bf37686ccae86a15bfdce71be11"
+        ]
+    },
     "config_requires": []
 }

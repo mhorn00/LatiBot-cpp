@@ -44,6 +44,7 @@ stays as the record of how the port was designed.
 | 📊 | [`/linkstats`](#linkstats) | Who gets the most reactions on replaced links | [linkstats](../src/modules/linkstats/README.md) | [Link stats](../src/modules/linkstats/docs/Link_Stats.md) |
 | 😼 | [Steal this emote](#steal-this-emote-apps-menu) | Add a message's custom emotes and stickers to a server | [emotes](../src/modules/emotes/README.md) | [Steal this emote](../src/modules/emotes/docs/Steal_Emote.md) |
 | 💡 | [`/idea`, `/ideas`](#ideas) | Suggest something for the bot; the admins read, sort and export the suggestions | [ideas](../src/modules/ideas/README.md) | [Ideas](../src/modules/ideas/docs/Ideas.md) |
+| ⛏️ | [`/mc`, `/mcadmin`](#minecraft) | The Minecraft server: who's on, linked accounts on the allowlist, a feed and chat bridge, and running it | [minecraft](../src/modules/minecraft/README.md) | [Minecraft](../src/modules/minecraft/docs/Minecraft.md) |
 | 🧠 | [`/llm`](#llm) | Turn the language model on, choose it, edit its personality | [llm](../src/modules/llm/README.md) | [Language model](../src/modules/llm/docs/Language_Model.md) |
 | 🧠 | [`/memory`](#memory) | What the language model remembers | [llm](../src/modules/llm/README.md) | [Language model](../src/modules/llm/docs/Language_Model.md) |
 | 🛑 | [The goodbye phrase](#the-goodbye-phrase) | Stop the bot by saying so, no slash command | — | [Basic commands](../src/core/docs/Basic_Commands.md#3-the-goodbye-phrase) |
@@ -63,7 +64,8 @@ answer publicly, because those are things a room reads together;
 [`/join`, `/leave`](#join--leave), [`/voice start` and `stop`](#voice) and
 [`/shutdown`](#shutdown) answer publicly, because the room sees the bot come
 and go and should see why; [`/music`](#music) answers publicly, since the
-room hears it; and [`/chat`](#chat) answers with its voice message, which is
+room hears it; [`/mc status`](#minecraft) answers publicly, so the room
+sees who's on; and [`/chat`](#chat) answers with its voice message, which is
 the point of it.
 
 Each command decides this for three kinds of message, per subcommand where
@@ -116,6 +118,7 @@ as subsections, rather than renumbering.
 | [Soundboard](../src/modules/soundboard/docs/Soundboard.md) | `/soundboard`, the sounds the bot can see, and making them voice messages with ffmpeg |
 | [Steal this emote](../src/modules/emotes/docs/Steal_Emote.md) | Adding a message's custom emotes and stickers to a server, from its Apps menu |
 | [Ideas](../src/modules/ideas/docs/Ideas.md) | `/idea` and `/ideas`: the suggestion box, statuses, notes and the export |
+| [Minecraft](../src/modules/minecraft/docs/Minecraft.md) | `/mc` and `/mcadmin`, the feed and chat bridge, linked accounts, and how the bot reaches the server |
 
 Features designed but not built are in [Planned.md](Planned.md).
 
@@ -1157,6 +1160,70 @@ why it was turned down. `remove` deletes it for good.
 
 Nobody is pinged: the list and `show` name who suggested each idea without
 notifying them, and an idea's text is shown in the list as plain text.
+
+### Minecraft
+
+The Minecraft server, from Discord. Only servers listed in `trusted_guilds`
+in the bot's config see it; elsewhere both commands answer
+`Minecraft is only for the servers in trusted_guilds in my config.json`.
+
+#### `/mc`
+
+| | |
+|---|---|
+| **Module** | [minecraft](../src/modules/minecraft/README.md) |
+| **Who** | anybody in a trusted server |
+| **Where** | servers only |
+| **Bot needs** | nothing |
+
+| Subcommand | Options | Reply |
+|---|---|---|
+| `status` | | Publicly: `🟢 main is up · 26.3`, then who's on and for how long, and with lati-core the TPS, tick time, uptime, day and weather. Down: `🔴 main is stopped`, `🟡 main is starting up`, or `⚪ i can't reach main right now` |
+| `link` | `name` (required) | `linked Steve and put it on the allowlist`. The name is checked with Mojang first; somebody else's account is refused with whose it is. With the server down, it's allowlisted when the server is back |
+| `unlink` | `name` (required, completed from your accounts) | `unlinked Steve and took it off the allowlist` |
+| `accounts` | | Your linked accounts, and when each was linked |
+| `watch` | `player`; leave it out for anyone | `i'll DM you when Steve joins main`. You're DMed at most once in ten minutes per player, and never about your own accounts |
+| `unwatch` | `player`, as for `watch` | `you won't be told when Steve joins any more` |
+| `watches` | | Who you're told about |
+
+You may link as many accounts as you have. Linking never makes anybody an
+operator.
+
+#### `/mcadmin`
+
+| | |
+|---|---|
+| **Module** | [minecraft](../src/modules/minecraft/README.md) |
+| **Who** | Administrator, by default; and only an administrator of a trusted server, or a trusted user |
+| **Where** | servers only |
+| **Bot needs** | nothing |
+
+| Subcommand | Options | Reply |
+|---|---|---|
+| `start` | | `starting main. The feed will say when it's up.` |
+| `stop` | | Warns the players, then `stopping main. /mcadmin start brings it back.` It stays stopped until started |
+| `restart` | `reason` | With lati-core, players get a 30-second countdown first. `restarting main …` |
+| `save` | | `saved the world` |
+| `command` | `command` (required) | Runs it on the server's console and shows what it said, in a code block |
+| `kick` | `player` (required, completed from who's on) · `reason` | `kicked Steve`, or `nobody called Steve is on` |
+| `ban` | `player` (required) · `reason` · `hours` | `banned Steve for 24h`; without `hours`, for good |
+| `unban` | `player` (required) | `unbanned Steve` |
+| `bans` | | Who's banned, why, until when and by whom |
+| `setting` | `name` (a list) · `value` | Without both, every setting and its value; with both, `` `difficulty` is now hard `` |
+| `gamerule` | `rule` (completed from the server's rules) · `value` | Without a value, the rule's value, or every rule; with both, `` `keep_inventory` is now on `` |
+| `feed` | `channel` · `bridge` | `the Minecraft feed goes to #minecraft`; with `bridge`, what's said there goes into the game too. No channel turns it off |
+| `livestatus` | | Posts a status message in this channel that keeps itself up to date |
+| `link` | `user` (required) · `name` (required) | As `/mc link`, for somebody else |
+| `unlink` | `name` (required, completed from every link) | As `/mc unlink`, for anybody's |
+| `accounts` | | Every linked account and whose it is |
+
+The **feed** posts, silently: the server going up and down, joins and
+leaves (with how long someone was on), and with lati-core, chat, deaths,
+advancements and scheduled restarts. A world upgrade after an update is one
+message with a progress bar. If the bot loses touch with the server without
+it saying it was stopping, the feed says so after a minute. In a **bridged**
+feed channel, what people write goes into the game as
+`[Discord] name: text`, while somebody's on to read it.
 
 ### Steal this emote (Apps menu)
 

@@ -28,5 +28,12 @@
   },
   "soundboard": {
     "ffmpeg_path": ""
+  },
+  "minecraft": {
+    "name": "main",
+    "management_url": "",
+    "management_certificate": "",
+    "rcon_address": "",
+    "control_command": ""
   }
 }

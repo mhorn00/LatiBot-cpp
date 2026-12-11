@@ -136,6 +136,7 @@ otherwise.
 | **soundboard** (added 2026-10-21) | `/soundboard`; soundboard sounds as voice messages, through ffmpeg | core | — |
 | **emotes** (added 2026-10-30) | Steal this emote, a message's Apps menu command for emotes and stickers | core | — |
 | **ideas** (added 2026-12-08) | `/idea` and `/ideas`; a suggestion box for the bot, with statuses, notes and a Markdown export | core | — |
+| **minecraft** (added 2026-12-11) | `/mc` and `/mcadmin`; a Minecraft server through its management protocol, RCON and a control command: the feed, chat bridge, linked accounts, moderation | core | — |
 
 ### 3.2 Why the core holds what it holds
 
