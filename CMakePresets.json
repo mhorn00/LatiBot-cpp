@@ -69,7 +69,8 @@
         "LATIBOT_WITH_SOUNDBOARD": "OFF",
         "LATIBOT_WITH_EMOTES": "OFF",
         "LATIBOT_WITH_IDEAS": "OFF",
-        "LATIBOT_WITH_MINECRAFT": "OFF"
+        "LATIBOT_WITH_MINECRAFT": "OFF",
+        "LATIBOT_WITH_IMAGEGEN": "OFF"
       }
     },
     {
@@ -117,7 +118,8 @@
         "LATIBOT_WITH_SOUNDBOARD": "OFF",
         "LATIBOT_WITH_EMOTES": "OFF",
         "LATIBOT_WITH_IDEAS": "OFF",
-        "LATIBOT_WITH_MINECRAFT": "OFF"
+        "LATIBOT_WITH_MINECRAFT": "OFF",
+        "LATIBOT_WITH_IMAGEGEN": "OFF"
       }
     }
   ],

@@ -35,5 +35,11 @@
     "management_certificate": "",
     "rcon_address": "",
     "control_command": ""
+  },
+  "imagegen": {
+    "url": "",
+    "poll_seconds": 2,
+    "gpu_command": "",
+    "gpu_hours": 1
   }
 }
