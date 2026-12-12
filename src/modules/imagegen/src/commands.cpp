@@ -83,7 +83,7 @@ auto cap_option(std::string name, std::string description) -> dpp::command_optio
 }
 
 auto user_option(std::string description, bool required) -> dpp::command_option {
-    return {dpp::co_user, "user", std::move(description), required};
+    return dpp::command_option(dpp::co_user, "user", std::move(description), required);
 }
 
 auto checked_int(std::optional<std::int64_t> value) -> std::optional<int> {

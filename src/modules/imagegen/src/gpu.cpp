@@ -111,6 +111,8 @@ auto read_gpu_outcome(const util::run_result& ran) -> gpu_outcome {
         return {.what = gpu_outcome::kind::busy, .status = std::nullopt, .detail = detail};
     case 4:
         return {.what = gpu_outcome::kind::owner_window, .status = std::nullopt, .detail = detail};
+    case 255:
+        return {.what = gpu_outcome::kind::unreachable, .status = std::nullopt, .detail = detail};
     default:
         return {.what = gpu_outcome::kind::failed, .status = std::nullopt, .detail = detail};
     }
@@ -159,6 +161,9 @@ auto describe_gpu_problem(const gpu_outcome& outcome) -> std::string {
     }
     case gpu_outcome::kind::timed_out:
         return "the laptop took too long to answer, so i stopped waiting";
+    case gpu_outcome::kind::unreachable:
+        return outcome.detail.empty() ? std::string("i can't reach the laptop")
+                                      : std::format("i can't reach the laptop: {}", outcome.detail);
     case gpu_outcome::kind::failed:
         break;
     }
