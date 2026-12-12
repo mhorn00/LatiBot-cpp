@@ -53,6 +53,18 @@ public:
 /// bot's own executable, then on `PATH`. Nothing when it cannot be found.
 [[nodiscard]] auto locate_program(std::string_view name, const std::filesystem::path& configured) -> std::optional<std::filesystem::path>;
 
+/// A command line from config.json split into words, on spaces and tabs:
+/// the program, then its arguments. Never given to a shell, so nothing in it
+/// is interpreted, and an argument cannot hold a space. Empty when nothing is
+/// configured.
+[[nodiscard]] auto split_command(std::string_view configured) -> std::vector<std::string>;
+
+/// The program `words` names, with every `placeholder` in its arguments,
+/// such as `{action}`, replaced by `value`. The program is found beside the
+/// bot or on PATH unless it is a path. Nothing when `words` is empty.
+[[nodiscard]] auto configured_program(const std::vector<std::string>& words, std::string_view placeholder, std::string_view value)
+    -> std::optional<program>;
+
 /// What running a program to its end gave.
 struct run_result {
     int exit_code = -1;

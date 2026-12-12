@@ -3,6 +3,7 @@
 
 #include "core/util/process.hpp"
 
+#include <algorithm>
 #include <array>
 #include <condition_variable>
 #include <format>
@@ -65,6 +66,43 @@ auto command_line(const program& to_run) -> std::string {
 // --------------------------------------------------------------------------
 // Running one program
 // --------------------------------------------------------------------------
+
+auto split_command(std::string_view configured) -> std::vector<std::string> {
+    std::vector<std::string> words;
+    std::size_t at = 0;
+    while (at < configured.size()) {
+        const std::size_t start = configured.find_first_not_of(" \t", at);
+        if (start == std::string_view::npos) break;
+        const std::size_t end = std::min(configured.find_first_of(" \t", start), configured.size());
+        words.emplace_back(configured.substr(start, end - start));
+        at = end;
+    }
+    return words;
+}
+
+auto configured_program(const std::vector<std::string>& words, std::string_view placeholder, std::string_view value)
+    -> std::optional<program> {
+    if (words.empty()) return std::nullopt;
+
+    program made;
+    const std::string& first = words.front();
+    if (first.find_first_of("/\\") != std::string::npos) {
+        made.path = first;
+    } else {
+        made.path = locate_program(first, {}).value_or(std::filesystem::path(first));
+    }
+    for (std::size_t at = 1; at < words.size(); ++at) {
+        std::string argument = words[at];
+        if (!placeholder.empty()) {
+            for (std::size_t found = argument.find(placeholder); found != std::string::npos;
+                 found = argument.find(placeholder, found + value.size())) {
+                argument.replace(found, placeholder.size(), value);
+            }
+        }
+        made.arguments.push_back(std::move(argument));
+    }
+    return made;
+}
 
 auto run(const program& to_run, std::chrono::milliseconds timeout, std::size_t output_limit) -> run_result {
     constexpr std::size_t errors_limit = std::size_t{64} * 1024;

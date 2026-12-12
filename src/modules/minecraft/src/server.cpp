@@ -73,7 +73,7 @@ minecraft_server::minecraft_server(modules::host& bot, minecraft_config config, 
       secret_(std::move(secret)),
       rcon_password_(std::move(rcon_password)),
       rcon_(parse_endpoint(config_.rcon_address)),
-      control_words_(split_command(config_.control_command)),
+      control_words_(util::split_command(config_.control_command)),
       accounts_(&accounts),
       watches_(&watches),
       rpc_(relay_, [this](std::string_view method, const nlohmann::json& params) { on_notification(method, params); }) {}
