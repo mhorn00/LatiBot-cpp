@@ -65,3 +65,8 @@ option(LATIBOT_WITH_MINECRAFT "Build the minecraft module: /mc and /mcadmin, and
 if(LATIBOT_WITH_MINECRAFT)
     add_subdirectory(minecraft)
 endif()
+
+option(LATIBOT_WITH_IMAGEGEN "Build the imagegen module: /imagine, /gallery and /imagegen, through the owner's ComfyUI" ON)
+if(LATIBOT_WITH_IMAGEGEN)
+    add_subdirectory(imagegen)
+endif()
