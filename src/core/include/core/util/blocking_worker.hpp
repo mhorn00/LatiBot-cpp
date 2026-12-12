@@ -11,10 +11,11 @@
 #include <thread>
 #include <utility>
 
-namespace latibot::minecraft {
+namespace latibot::util {
 
-/// One thread that runs blocking work in turn, an RCON command or the
-/// control command, off Discord's threads.
+/// One thread that runs blocking work in turn, off Discord's threads: an
+/// RCON command, or a configured control command such as minecraft's and
+/// imagegen's.
 class blocking_worker {
 public:
     blocking_worker() : thread_([this](const std::stop_token& stopping) { work(stopping); }) {}
@@ -66,4 +67,4 @@ private:
     std::jthread thread_;
 };
 
-} // namespace latibot::minecraft
+} // namespace latibot::util

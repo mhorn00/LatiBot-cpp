@@ -20,38 +20,8 @@ auto to_string(control_action action) -> std::string_view {
     return "status";
 }
 
-auto split_command(std::string_view configured) -> std::vector<std::string> {
-    std::vector<std::string> words;
-    std::size_t at = 0;
-    while (at < configured.size()) {
-        const std::size_t start = configured.find_first_not_of(" \t", at);
-        if (start == std::string_view::npos) break;
-        const std::size_t end = std::min(configured.find_first_of(" \t", start), configured.size());
-        words.emplace_back(configured.substr(start, end - start));
-        at = end;
-    }
-    return words;
-}
-
 auto control_program(const std::vector<std::string>& words, control_action action) -> std::optional<util::program> {
-    if (words.empty()) return std::nullopt;
-
-    constexpr std::string_view placeholder = "{action}";
-    util::program made;
-    const std::string& first = words.front();
-    if (first.find_first_of("/\\") != std::string::npos) {
-        made.path = first;
-    } else {
-        made.path = util::locate_program(first, {}).value_or(std::filesystem::path(first));
-    }
-    for (std::size_t at = 1; at < words.size(); ++at) {
-        std::string argument = words[at];
-        for (std::size_t found = argument.find(placeholder); found != std::string::npos; found = argument.find(placeholder)) {
-            argument.replace(found, placeholder.size(), to_string(action));
-        }
-        made.arguments.push_back(std::move(argument));
-    }
-    return made;
+    return util::configured_program(words, "{action}", to_string(action));
 }
 
 auto control_outcome(const util::run_result& ran) -> std::expected<std::string, std::string> {
