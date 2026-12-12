@@ -32,10 +32,12 @@
 #endif
 
 using latibot::util::command_line;
+using latibot::util::configured_program;
 using latibot::util::pipeline;
 using latibot::util::program;
 using latibot::util::quote_argument;
 using latibot::util::run;
+using latibot::util::split_command;
 using namespace std::chrono_literals;
 
 namespace {
@@ -94,6 +96,26 @@ TEST_CASE("spaces, quotes and backslashes before them are quoted", "[util]") {
     CHECK(quote_argument("say \"hi\"") == R"("say \"hi\"")");
     CHECK(quote_argument("ends in \\") == R"("ends in \\")");
     CHECK(quote_argument("a\\\"b c") == R"("a\\\"b c")");
+}
+
+TEST_CASE("a configured command is split into words, never through a shell", "[util]") {
+    CHECK(split_command("").empty());
+    CHECK(split_command("   ").empty());
+    CHECK(split_command("  a\tb   c ") == std::vector<std::string>{"a", "b", "c"});
+}
+
+TEST_CASE("a configured command's placeholder becomes the value, in every argument holding it", "[util]") {
+    const auto made = configured_program(split_command("/usr/bin/ssh -i key host {action} x{action}y"), "{action}", "on 2");
+    REQUIRE(made.has_value());
+    CHECK(made->path == "/usr/bin/ssh");
+    CHECK(made->arguments == std::vector<std::string>{"-i", "key", "host", "on 2", "xon 2y"});
+
+    // A value holding the placeholder is put in once, not again and again.
+    const auto again = configured_program({"/bin/x", "{a}"}, "{a}", "{a}{a}");
+    REQUIRE(again.has_value());
+    CHECK(again->arguments == std::vector<std::string>{"{a}{a}"});
+
+    CHECK_FALSE(configured_program({}, "{action}", "status").has_value());
 }
 
 TEST_CASE("the command line starts with the program, quoted", "[util]") {

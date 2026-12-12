@@ -17,12 +17,9 @@ enum class control_action : std::uint8_t { start, stop, restart, status };
 
 [[nodiscard]] auto to_string(control_action action) -> std::string_view;
 
-/// The configured command, split into words: the program, then its
-/// arguments, one of which holds `{action}`. Empty when nothing is configured.
-[[nodiscard]] auto split_command(std::string_view configured) -> std::vector<std::string>;
-
-/// The program to run for `action`: every `{action}` replaced. The program
-/// is found on PATH unless it is a path. Nothing when `words` is empty.
+/// The program to run for `action`, from the configured command split into
+/// words (`util::split_command`): every `{action}` replaced. The program is
+/// found on PATH unless it is a path. Nothing when `words` is empty.
 [[nodiscard]] auto control_program(const std::vector<std::string>& words, control_action action) -> std::optional<util::program>;
 
 /// What running it said: its output when it worked, or why it didn't.

@@ -2,6 +2,7 @@
 // (src/modules/minecraft/docs/Minecraft.md §5.4).
 
 #include "control.hpp"
+#include "core/util/process.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -9,6 +10,7 @@
 #include <vector>
 
 using namespace latibot::minecraft;
+using latibot::util::split_command;
 
 namespace {
 
@@ -19,14 +21,8 @@ constexpr std::string_view main_command =
 
 } // namespace
 
-TEST_CASE("the configured command is split into words, never through a shell", "[minecraft]") {
-    CHECK(split_command("").empty());
-    CHECK(split_command("   ").empty());
-    CHECK(split_command("  a\tb   c ") == std::vector<std::string>{"a", "b", "c"});
-    CHECK(split_command(main_command).size() == 12);
-}
-
 TEST_CASE("each action goes where {action} is", "[minecraft]") {
+    CHECK(split_command(main_command).size() == 12);
     const std::vector<std::string> words = split_command(main_command);
     for (const control_action action : {control_action::start, control_action::stop, control_action::restart, control_action::status}) {
         const auto program = control_program(words, action);
