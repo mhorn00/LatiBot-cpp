@@ -13,7 +13,7 @@ there.
 
 ## 1. Why
 
-The Minecraft servers live in the homelab, and everything about them was
+The Minecraft servers run at home, and everything about them was
 done over SSH: who's on, allowlisting a friend, restarting after an update.
 Minecraft 1.21.9's management protocol makes most of that a WebSocket call,
 and Discord is where the players already are.
@@ -172,16 +172,16 @@ The protocol can't run a command, so `/mcadmin command` uses RCON: one
 connection per command, on a thread of its own. It logs in, sends the
 command, then a packet of an unknown type; the server's "Unknown request"
 answer to that marks the end of the command's output, however many packets
-it took. Formatting codes are taken out. RCON is plaintext, so on the
-homelab only <bot-container> may reach its port.
+it took. Formatting codes are taken out. RCON is plaintext, so only the
+bot's own host should be let through to its port.
 
 ### 5.4 The control command
 
 The protocol can stop the server but never start it: the management server
 is part of the server. `control_command` is a program and its arguments,
 split on spaces and never given to a shell, with `{action}` replaced by
-`start`, `stop`, `restart` or `status`. On the homelab it is an SSH forced
-command into <minecraft-container> (`mc-remote`), which allows exactly those four actions
+`start`, `stop`, `restart` or `status`. In the deployment it is an SSH
+forced command into the Minecraft host (`mc-remote`), which allows exactly those four actions
 for an existing instance. `status` prints the unit's state (`active`,
 `inactive`, `activating`, `failed`) and always exits 0; the others exit 0
 when they worked. It runs on a thread of its own, for up to 150 seconds,
@@ -194,10 +194,10 @@ since stopping waits for the world to save.
 | Key | |
 |---|---|
 | `name` | What the server is called, and the end of its environment variables. `main`. |
-| `management_url` | `wss://192.0.2.54:25585`. Empty: idle. |
+| `management_url` | `wss://<minecraft-host>:25585`. Empty: idle. |
 | `management_certificate` | A PEM file of the certificate to trust. |
-| `rcon_address` | `192.0.2.54:25575`. Empty: no `/mcadmin command`. |
-| `control_command` | e.g. `ssh -i … mc-control@192.0.2.54 {action} main`. Empty: no starting. |
+| `rcon_address` | `<minecraft-host>:25575`. Empty: no `/mcadmin command`. |
+| `control_command` | e.g. `ssh -i … mc-control@<minecraft-host> {action} main`. Empty: no starting. |
 
 Secrets come only from the environment: `MINECRAFT_SECRET_<NAME>` and
 `MINECRAFT_RCON_PASSWORD_<NAME>` (`MAIN` for main), both masked in the log

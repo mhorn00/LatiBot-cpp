@@ -4,7 +4,7 @@ A catalog of the Minecraft Server Management Protocol, and a verdict on each
 piece: build it into LatiBot, maybe, or leave it alone. Then the features
 worth building, grouped into useful, fun and funny.
 
-Written 2026-12-10, with the homelab's details as of that day (§2);
+Written 2026-12-10, with the setup as of that day (§2);
 decided 2026-12-11 (§8). Some of §2 changed with those decisions: see §8.
 
 Source for the protocol: the Minecraft Wiki's
@@ -58,29 +58,23 @@ as text), or a **server-side mod/plugin**. §6 notes which ideas need one.
 
 ---
 
-## 2. The homelab
+## 2. Where it runs
 
-As of 2026-12-10, from the homelab session (details in home.example build
-logs 9 and 21).
+As of 2026-12-10. The hosts' names, addresses, paths and the rest of the
+home network are in private notes outside the repo (`private/`, which git
+ignores), not here.
 
-**Where things run.** Both containers are on the same Proxmox host and
-bridge (`<bridge>`), with no firewall between them.
-
-| | Container | Address | Notes |
-|---|---|---|---|
-| Minecraft | <minecraft-container> `minecraft` | 192.0.2.54 | Debian 13. Instances in `/srv/minecraft/<name>/` (ZFS `<pool>/minecraft`) |
-| LatiBot | <bot-container> `bots` | 192.0.2.53 | `/path/to/bot/latibot-run`, systemd unit `latibot` |
+**Where things run.** The Minecraft server and LatiBot each run in a
+container of their own on the same host and LAN.
 
 **Servers.**
 
-- **main**: Fabric 26.3 (Java 25), port 25565, always on, allowlisted.
-  The **only one with the management server on**. Mods include the user's
-  own **lati-core** (updater, in-game restart), Throwable Brick, No Minecart
-  Speed Limit, plus Simple Voice Chat, **BlueMap** (public at map.example
-  through the Cloudflare tunnel), Distant Horizons, Carpet, spark, Lithium
-  and others.
-- **vanilla-example** (26.3, port 25566): a template, not running.
-  upgrade-test and staging-26.3 are leftovers, not running.
+- **main**: Fabric 26.3 (Java 25), always on, allowlisted. The **only one
+  with the management server on**. Mods include the user's own
+  **lati-core** (updater, in-game restart), Throwable Brick, No Minecart
+  Speed Limit, plus Simple Voice Chat, BlueMap, Distant Horizons, Carpet,
+  spark, Lithium and others.
+- A vanilla template and a couple of leftovers, none running.
 
 **main's management server.** `rpc.discover` reports protocol **3.1.0**,
 Minecraft 26.3 (protocol 777), 89 methods and notifications: exactly the
@@ -89,21 +83,21 @@ catalog in §3 and §4, world-upgrade notifications included.
 | Key | Value |
 |---|---|
 | `management-server-enabled` | `true` |
-| `management-server-host` | **`localhost`**: not reachable from <bot-container> today |
+| `management-server-host` | **`localhost`**: not reachable from LatiBot's container today |
 | `management-server-port` | `25585` |
 | `management-server-tls-enabled` | `false` |
 | `management-server-allowed-origins` | empty (fine: only browsers send `Origin`; `mc-api` connects without one) |
-| `management-server-secret` | in `/srv/minecraft/main/server.properties` (owned by `minecraft`) |
+| `management-server-secret` | in the server's `server.properties` |
 
-**What uses it today**, all inside <minecraft-container> over `ws://localhost:25585`:
+**What uses it today**, all inside the Minecraft container over
+`ws://localhost:25585`:
 
 - `mc-api NAME METHOD [PARAMS]`: a Python CLI, one call per run, reads the
   host, port and secret from that server's `server.properties`.
-- `mc-weekly-restart` (timer, Sundays 04:00 America/Chicago, only when
-  `/run/reboot-required` exists): a `system_message` countdown from 30
-  minutes, skipping ahead when `minecraft:players` is empty; then
-  `server/stop`, waits for `minecraft@main` to stop, and reboots the
-  container. The server starts at boot.
+- `mc-weekly-restart` (a weekly timer, only when a reboot is pending): a
+  `system_message` countdown from 30 minutes, skipping ahead when
+  `minecraft:players` is empty; then `server/stop`, waits for the unit to
+  stop, and reboots the container. The server starts at boot.
 
 **Supervision.** systemd template `minecraft@.service`, `Restart=on-failure`,
 `RestartForceExitStatus=75` for lati-core's `/latiserver` restart. Managed
@@ -111,35 +105,33 @@ with the `mc` command.
 
 **Gotcha: `server/stop` doesn't come back.** It exits Java with 0, so
 systemd leaves the unit stopped, and the protocol has no "start" (the server
-is gone). Only `mc start main` inside <minecraft-container> starts it again, and <bot-container> has
-no path to that.
+is gone). Only `mc start main` inside the Minecraft container starts it
+again, and LatiBot's container has no path to that.
 
-**Other.** RCON is off. Logs: `journalctl -u minecraft@main` (UTC) and
-`/srv/minecraft/main/logs/latest.log`. Backups: hourly ZFS snapshots of
-`<pool>/minecraft` (sanoid), and a nightly vzdump of the container's root
-disk.
+**Other.** RCON is off. Logs: the unit's journal (UTC) and the server's
+`logs/latest.log`. Backups: regular snapshots of the servers' dataset, and
+of the container.
 
 ### 2.1 Opening it to LatiBot
 
-LatiBot on <bot-container> needs the socket on the LAN. That's a change to main and
-a restart, and it's your call:
+LatiBot needs the socket on the LAN. That's a change to main and a restart,
+and it's your call:
 
-- `management-server-host=192.0.2.54` (not `0.0.0.0`), port 25585.
-- It's then reachable from the whole LAN **and from Tailscale clients**
-  (<vpn-container> advertises 192.0.2.0/24). Not from the internet: there's no port
-  forward, and the Cloudflare tunnel only carries BlueMap.
+- `management-server-host` set to the container's LAN address (not
+  `0.0.0.0`), port 25585.
+- It's then reachable from the LAN and from the VPN that reaches it, but not
+  from the internet: there's no port forward to it.
 - **TLS, recommended**, since the secret is full admin and anyone on the LAN
-  or tailnet could sniff it in plain `ws://`: `management-server-tls-enabled=true`
+  could sniff it in plain `ws://`: `management-server-tls-enabled=true`
   with a self-signed PKCS12 keystore. LatiBot then pins that certificate
-  (config holds its SHA-256 fingerprint or the PEM). The `*.home.example`
-  certificate lives in Caddy on <proxy-container> and isn't involved.
-- The secret goes into LatiBot's environment on <bot-container>
-  (`/path/to/bot/latibot-run/.env`, `MINECRAFT_SECRET_MAIN`). If it's ever
-  regenerated, both places change.
+  (config holds its SHA-256 fingerprint or the PEM).
+- The secret goes into LatiBot's environment (`.env`,
+  `MINECRAFT_SECRET_MAIN`). If it's ever regenerated, both places change.
 
-The alternative is to keep it on localhost and run a small forwarder in
-<minecraft-container> (an SSH tunnel or `socat` with TLS). That's more moving parts for
-nothing that binding to the LAN address with TLS doesn't already give.
+The alternative is to keep it on localhost and run a small forwarder in the
+Minecraft container (an SSH tunnel or `socat` with TLS). That's more moving
+parts for nothing that binding to the LAN address with TLS doesn't already
+give.
 
 ### 2.2 lati-core can extend the protocol
 
@@ -152,7 +144,7 @@ notifications**, which then:
 
 - go over the same socket, with the same secret and TLS;
 - show up in `rpc.discover`, so LatiBot sees which ones a server has;
-- need nothing new in <minecraft-container>: no RCON, no log tailing, no extra port.
+- need nothing new in the Minecraft container: no RCON, no log tailing, no extra port.
 
 Sending a notification needs the server's notification service, which
 probably takes an accessor mixin. Everything §1 says the protocol can't do
@@ -170,7 +162,7 @@ later · **✗** leave alone.
 | Method | Params → result | Verdict | Use in LatiBot |
 |---|---|---|---|
 | `status` | → `{started, players[], version{name, protocol}}` | ✓ | `/mc status`, the live status panel, the bot's presence, the LLM's "who's on?" |
-| `save` | `flush: bool` → `saving` | ~ | `/mc save` for admins. Little need: autosave is on and ZFS snapshots run hourly. |
+| `save` | `flush: bool` → `saving` | ~ | `/mc save` for admins. Little need: autosave is on and snapshots run regularly. |
 | `stop` | → `stopping` | ✗ | On main it **doesn't come back** (§2: exit 0, `Restart=on-failure`, no "start" method), and LatiBot has no way to start it again. Stopping stays with `mc-weekly-restart`. A Discord restart button needs lati-core's restart (§2.2, §6.4). |
 | `system_message` | `{message, overlay, receivingPlayers?}` → `sent` | ✓ | The most useful write: Discord → game messages in chat or the action bar, to everyone or to chosen players. The basis of most of §6.2 and §6.3. |
 
@@ -279,7 +271,7 @@ All `minecraft:notification/...`.
   ```json
   "minecraft": {
     "servers": [
-      { "name": "main", "url": "wss://192.0.2.54:25585", "certificate_sha256": "…" }
+      { "name": "main", "url": "wss://<minecraft-host>:25585", "certificate_sha256": "…" }
     ]
   }
   ```
@@ -376,22 +368,22 @@ a small piece of Java in a mod you already ship and update.
 | `notification/player/died` (player, death message) | Deaths in the feed. "Steve was blown up by Creeper (death #47)". A death leaderboard. |
 | `notification/player/advancement` (player, advancement) | Real advancements in the feed |
 | `server/restart` | **A Discord restart button that comes back**, through lati-core's `/latiserver` restart (exit 75, systemd starts it again). Fixes the `server/stop` gotcha of §2. Also lets LatiBot announce "restarting for a lati-core update". |
-| `players/where` (player → dimension, position) | `/mc where player` with a link to BlueMap at that spot (map.example). BlueMap's own live-players JSON could do this today without a mod, for players BlueMap shows. |
+| `players/where` (player → dimension, position) | `/mc where player` with a link to BlueMap at that spot. BlueMap's own live-players JSON could do this today without a mod, for players BlueMap shows. |
 | `server/tick` (MSPT, TPS) | Lag in `/mc status`, "the server is struggling" alerts. Or ask spark. |
 | `world/info` (time, weather, day count) | "Day 1,204, raining, night in 3 minutes" in the status panel |
 | `smite` (player), `weather/set`, `time/set` | **Funny, from Discord**: lightning on a player, thunderstorm on demand, "it is now midnight". Fixed, named actions, never a free-form command. |
 | `message/styled` (a text component) | Coloured, clickable messages. The vanilla `system_message` takes only plain text or a translation key with string parameters. |
 
 Log tailing (`latest.log`) could cover chat, deaths and advancements without
-the mod, but it means parsing text and a way out of <minecraft-container>. The mod is
+the mod, but it means parsing text and a way out of the Minecraft container. The mod is
 cleaner and already deployed.
 
 ---
 
 ## 7. Suggested order
 
-0. On main: bind the management server to 192.0.2.54 with TLS (§2.1),
-   and put the secret in LatiBot's `.env` on <bot-container>.
+0. On main: bind the management server to its LAN address with TLS
+   (§2.1), and put the secret in LatiBot's `.env`.
 1. Module, config, the connection (IXWebSocket, JSON-RPC, reconnect),
    `rpc.discover`, `/mc status`, the feed, the status panel.
 2. `/mc say` and `/mc tell`, the DECtalk join announcements, the LLM tools.
@@ -404,9 +396,10 @@ cleaner and already deployed.
 
 ## 8. Decisions (2026-12-11)
 
-1. **The management server is on the LAN, with TLS**: `wss://192.0.2.54:25585`,
+1. **The management server is on the LAN, with TLS**: `wss://<minecraft-host>:25585`,
    a self-signed certificate with main's IP in it, which LatiBot trusts alone.
-   Only <bot-container> and loopback may reach it, and RCON (nftables in <minecraft-container>).
+   Only LatiBot's container and loopback may reach it, and RCON (a firewall
+   in the Minecraft container).
 2. **Trusted servers only**: the Discord servers in LatiBot's `trusted_guilds`
    see Minecraft.
 3. **Administrators only** for everything that changes the server, opping
@@ -417,7 +410,7 @@ cleaner and already deployed.
    world info, player details, styled messages, and chat, death,
    advancement and restart notifications (§6.4).
 6. **Stop, start and restart from Discord, for admins**: stop through the
-   protocol, start through an SSH forced command into <minecraft-container> (`mc-remote`),
+   protocol, start through an SSH forced command into the Minecraft container (`mc-remote`),
    restart through lati-core, or the forced command without it.
 7. **RCON on**, for `/mcadmin command`.
 8. **The useful features first**; the fun and funny ones (§6.2, §6.3) are to

@@ -14,10 +14,10 @@ using latibot::util::split_command;
 
 namespace {
 
-/// The command main uses, from <bot-container>.
+/// A command like the one main uses, from the bot's host.
 constexpr std::string_view main_command =
-    "/usr/bin/ssh -i /path/to/bot/.ssh/minecraft_control -o BatchMode=yes -o StrictHostKeyChecking=yes "
-    "-o UserKnownHostsFile=/path/to/bot/.ssh/known_hosts mc-control@192.0.2.54 {action} main";
+    "/usr/bin/ssh -i /path/to/minecraft_control -o BatchMode=yes -o StrictHostKeyChecking=yes "
+    "-o UserKnownHostsFile=/path/to/known_hosts mc-control@192.0.2.54 {action} main";
 
 } // namespace
 
