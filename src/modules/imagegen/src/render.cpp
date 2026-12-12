@@ -23,8 +23,11 @@ auto discord_time(std::chrono::sys_seconds when, char style) -> std::string {
 /// The prompt as somebody else's words: quoted, and plain, so markdown in it
 /// does nothing.
 auto quoted(std::string_view text, std::size_t limit) -> std::string {
+    // Named: the lines point into it, and a temporary would be gone before
+    // the loop read them.
+    const std::string cut = util::truncate(util::trim(text), limit);
     std::string out;
-    for (const std::string_view line : util::lines(util::truncate(util::trim(text), limit))) {
+    for (const std::string_view line : util::lines(cut)) {
         out += "> ";
         out += util::plain_text(line);
         out.push_back('\n');
