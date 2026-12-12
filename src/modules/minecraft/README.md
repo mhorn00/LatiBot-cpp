@@ -10,7 +10,7 @@ be a two-way chat bridge.
 
 It talks to the server through Minecraft's management protocol (1.21.9 and
 later), RCON for console commands, and a configured command, an SSH forced
-command on the homelab, that starts the server when it is off. lati-core,
+command on the server's host, that starts the server when it is off. lati-core,
 when the server has it, adds chat, deaths, advancements, a warned restart,
 and the server's performance. How it behaves, and why, is
 [docs/Minecraft.md](docs/Minecraft.md); the commands' replies are in

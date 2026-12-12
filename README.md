@@ -279,7 +279,7 @@ cmake --workflow --preset linux-release
 ### From Windows, in WSL
 
 The Windows desktop has a WSL2 distro set up for this since 2026-10-28,
-modelled on the homelab container that runs the bot: **`Debian`** (Debian
+modelled on the container that runs the bot: **`Debian`** (Debian
 13), with GCC 14.2, CMake 3.31, Ninja and the packages above, plus
 `pkg-config libssl-dev zlib1g-dev libopus-dev libsodium-dev`. It is the way
 to build and test with GCC before CI does.

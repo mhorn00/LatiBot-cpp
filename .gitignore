@@ -28,3 +28,5 @@ tests/golden/*.wav
 
 ffmpeg.exe
 yt-dlp.exe
+# private notes: home network details, kept out of the public repo
+private/
