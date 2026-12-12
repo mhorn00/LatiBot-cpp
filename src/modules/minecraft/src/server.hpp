@@ -2,12 +2,12 @@
 
 #include "accounts.hpp"
 #include "control.hpp"
+#include "core/util/blocking_worker.hpp"
 #include "events.hpp"
 #include "minecraft_config.hpp"
 #include "rcon.hpp"
 #include "render.hpp"
 #include "rpc.hpp"
-#include "worker.hpp"
 
 #include <dpp/coro/task.h>
 #include <dpp/snowflake.h>
@@ -221,8 +221,8 @@ private:
     std::map<std::pair<dpp::snowflake, std::string>, std::chrono::steady_clock::time_point> told_;
 
     /// Last, so their threads stop before anything they use goes.
-    blocking_worker rcon_worker_;
-    blocking_worker control_worker_;
+    util::blocking_worker rcon_worker_;
+    util::blocking_worker control_worker_;
 };
 
 } // namespace latibot::minecraft
