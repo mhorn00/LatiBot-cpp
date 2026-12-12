@@ -72,6 +72,26 @@ A module may include only the core's public headers and those of the modules it 
 - A test keeps `config.example.json` identical to the defaults the bot writes.
 - Feature specs live beside their code (`src/core/docs/`, `src/modules/<name>/docs/`). The user-facing command reference is `docs/User_Guide.md`.
 
+## Public repo, private notes
+
+The repository on GitHub is **public**. Nothing that maps the owner's home network or identifies them goes in a tracked file: commits, docs, tests, fixtures, comments or commit messages.
+
+That content goes in **`private/`**, at the repo root, which `.gitignore` excludes:
+
+- host and container names and IDs, LAN, VPN and tailnet addresses, internal domain names, and which machine runs what;
+- deployment specifics: real `config.json` values, paths on the servers, Unix and Windows account names, SSH key paths, `authorized_keys` lines, firewall rules, backup schedules;
+- anything personal: real names, email addresses, real Discord server and user IDs.
+
+`private/Homelab.md` is the current notes; add files beside it as needed. Secrets themselves still never go anywhere in the repo, `private/` included: they live in `.env` on the machine that uses them.
+
+In tracked files, use placeholders instead:
+
+- the documentation address ranges, such as `192.0.2.10`;
+- names like `<laptop>`, `<minecraft-host>`, `<user>` and `/path/to/key`;
+- the fake IDs the tests already use.
+
+Write deployment details generically ("the bot's host", "the Minecraft container") and point to `private/` for the specifics. Before committing docs or fixtures that came from the live setup, or from another session's notes, check them for any of the above.
+
 ## Conventions
 
 - Trailing-return-type style (`auto f() -> T`), `snake_case` names, and plural namespaces (`latibot::modules`, `commands`, `ports`, `capabilities`).

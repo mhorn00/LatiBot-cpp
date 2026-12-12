@@ -36,7 +36,7 @@ const nlohmann::json alex = {{"id", "11111111-2222-3333-4444-555555555555"}, {"n
 
 auto configured() -> minecraft_config {
     return {.name = "main",
-            .management_url = "wss://192.168.1.54:25585",
+            .management_url = "wss://192.0.2.54:25585",
             .management_certificate = {},
             .rcon_address = {},
             .control_command = {}};
