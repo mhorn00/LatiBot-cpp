@@ -8,6 +8,7 @@
 #include "core/util/text.hpp"
 
 #include <algorithm>
+#include <array>
 #include <format>
 #include <utility>
 
@@ -253,7 +254,9 @@ auto image_service::follow(std::int64_t row, std::optional<live_reply> reply) ->
 
 auto image_service::fetch_image(const std::string& image_id) -> dpp::task<std::optional<std::pair<std::string, std::string>>> {
     if (image_id.empty()) co_return std::nullopt;
-    for (const std::string_view format : {"png", "webp"}) {
+    // Named, since GCC 14 trips over a braced list in a coroutine.
+    static constexpr std::array<std::string_view, 2> formats{"png", "webp"};
+    for (const std::string_view format : formats) {
         auto bytes = co_await api_->image(image_id, format);
         if (!bytes) {
             util::log().warn("couldn't fetch image {} as {}: {}", image_id, format, bytes.error().message);

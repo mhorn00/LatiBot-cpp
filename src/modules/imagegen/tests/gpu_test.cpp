@@ -71,5 +71,11 @@ TEST_CASE("each exit code means what bot_gpu.ps1 says it does", "[imagegen]") {
     CHECK(owner.what == gpu_outcome::kind::owner_window);
     CHECK(describe_gpu_problem(owner) == "the owner turned image mode on themselves, until <t:1797094800:t>; only they can end it early");
 
+    // ssh's own failure, before the script ran at all.
+    const auto unreachable = read_gpu_outcome(
+        {.exit_code = 255, .output = "", .errors = "ssh: connect to host 192.0.2.10 port 22: No route to host", .timed_out = false});
+    CHECK(unreachable.what == gpu_outcome::kind::unreachable);
+    CHECK(describe_gpu_problem(unreachable).starts_with("i can't reach the laptop: ssh: connect"));
+
     CHECK(gpu_action_on(5) == "on 5");
 }
