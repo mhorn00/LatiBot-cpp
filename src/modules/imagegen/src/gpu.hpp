@@ -45,6 +45,8 @@ struct gpu_outcome {
         busy,
         /// Exit 4: `off` while the owner's own window is open.
         owner_window,
+        /// Exit 255: ssh itself failed, to connect or over the host key.
+        unreachable,
         /// Exit 1, anything else, or a status line the bot can't read.
         failed,
         timed_out,

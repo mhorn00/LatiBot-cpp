@@ -179,6 +179,7 @@ On success it prints one JSON line, `{mode, until, comfy, queue, by}`: mode
 | 2 | not one of the three commands |
 | 3 | `off` while images are being made |
 | 4 | `off` while the owner's own window is open: Discord can't end it |
+| 255 | ssh's own: it couldn't connect, or the host key didn't match |
 
 `on` while image mode is already on changes nothing: the switch restarts
 ComfyUI, which would end the jobs in it, so a window is never lengthened.

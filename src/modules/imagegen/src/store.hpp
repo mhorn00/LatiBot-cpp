@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/db/migrations.hpp"
+
 #include <dpp/snowflake.h>
 
 #include <chrono>
@@ -13,7 +15,6 @@
 
 namespace latibot::db {
 class database;
-struct migration;
 } // namespace latibot::db
 
 namespace latibot::imagegen {
