@@ -45,6 +45,8 @@ stays as the record of how the port was designed.
 | 😼 | [Steal this emote](#steal-this-emote-apps-menu) | Add a message's custom emotes and stickers to a server | [emotes](../src/modules/emotes/README.md) | [Steal this emote](../src/modules/emotes/docs/Steal_Emote.md) |
 | 💡 | [`/idea`, `/ideas`](#ideas) | Suggest something for the bot; the admins read, sort and export the suggestions | [ideas](../src/modules/ideas/README.md) | [Ideas](../src/modules/ideas/docs/Ideas.md) |
 | ⛏️ | [`/mc`, `/mcadmin`](#minecraft) | The Minecraft server: who's on, linked accounts on the allowlist, a feed and chat bridge, and running it | [minecraft](../src/modules/minecraft/README.md) | [Minecraft](../src/modules/minecraft/docs/Minecraft.md) |
+| [Image generation](../src/modules/imagegen/docs/Image_Generation.md) | `/imagine`, `/gallery` and `/imagegen`, the laptop's API, held images, caps and the GPU switch |
+| 🎨 | [`/imagine`, `/gallery`, `/imagegen`](#image-generation) | Make an image from a prompt on the owner's ComfyUI; browse what was made here; set it up per server | [imagegen](../src/modules/imagegen/README.md) | [Image generation](../src/modules/imagegen/docs/Image_Generation.md) |
 | 🧠 | [`/llm`](#llm) | Turn the language model on, choose it, edit its personality | [llm](../src/modules/llm/README.md) | [Language model](../src/modules/llm/docs/Language_Model.md) |
 | 🧠 | [`/memory`](#memory) | What the language model remembers | [llm](../src/modules/llm/README.md) | [Language model](../src/modules/llm/docs/Language_Model.md) |
 | 🛑 | [The goodbye phrase](#the-goodbye-phrase) | Stop the bot by saying so, no slash command | — | [Basic commands](../src/core/docs/Basic_Commands.md#3-the-goodbye-phrase) |
@@ -65,8 +67,9 @@ answer publicly, because those are things a room reads together;
 [`/shutdown`](#shutdown) answer publicly, because the room sees the bot come
 and go and should see why; [`/music`](#music) answers publicly, since the
 room hears it; [`/mc status`](#minecraft) answers publicly, so the room
-sees who's on; and [`/chat`](#chat) answers with its voice message, which is
-the point of it.
+sees who's on; [`/imagine`](#image-generation) answers publicly, with the
+image; and [`/chat`](#chat) answers with its voice message, which is the
+point of it.
 
 Each command decides this for three kinds of message, per subcommand where
 they differ: its **result** (the answer it exists to give), a **refusal**
@@ -1225,6 +1228,82 @@ message with a progress bar. If the bot loses touch with the server without
 it saying it was stopping, the feed says so after a minute. In a **bridged**
 feed channel, what people write goes into the game as
 `[Discord] name: text`, while somebody's on to read it.
+
+### Image generation
+
+Images made from a prompt by the owner's ComfyUI, on their laptop. The laptop
+offers the models and filters every prompt, best effort safe for work. A
+server's admins turn it on with `/imagegen enable`; until then `/imagine`
+answers `image gen is off in this server`.
+
+#### `/imagine`
+
+| | |
+|---|---|
+| **Module** | [imagegen](../src/modules/imagegen/README.md) |
+| **Who** | anybody, unless blocked here |
+| **Where** | servers only, once enabled |
+| **Bot needs** | nothing; Send Messages and Attach Files for an image posted later |
+
+`/imagine prompt:<text> model shape seed`. `model` autocompletes from the
+laptop's list, the first if you don't pick; `shape` is square (the default),
+portrait, landscape or wide; `seed` is a whole number, to make the same image
+again.
+
+The reply is public: the prompt, then `waiting its turn: 2 ahead of it…`,
+`making it: 40%`, with a **Cancel** button for you or anybody who can manage
+the server, then the image, with the model, shape, seed and who asked. If the
+filter took something out of the prompt, it says
+`the filter adjusted this prompt before making it`, but never what.
+
+An image that takes longer than Discord lets a reply be edited (about 14
+minutes) is posted in the channel when it's done, answering the reply and
+pinging you. If the laptop is off, the reply says
+`image gen is offline right now`, with a button to ask the admins to turn it
+on, at most once a half hour.
+
+By default you may make **10 images an hour, 2 at a time**, in each server. A
+blocked prompt counts; a failure the laptop caused, and a held image, don't.
+At a cap it says when you can ask again.
+
+If the laptop's output check holds an image, the reply says so, and the bot's
+trusted users are sent it to **Release** (it's posted here) or **Discard**.
+
+#### `/gallery`
+
+| | |
+|---|---|
+| **Module** | [imagegen](../src/modules/imagegen/README.md) |
+| **Who** | anybody |
+| **Where** | servers only |
+| **Bot needs** | nothing |
+
+`/gallery user`: the images made here, or one person's, newest first, ten to a
+page with ◀ / ▶, each with the start of its prompt, the model, who, when, and
+a link to it. Private.
+
+#### `/imagegen`
+
+| | |
+|---|---|
+| **Module** | [imagegen](../src/modules/imagegen/README.md) |
+| **Who** | Manage Server, by default; `gpu` only the bot's trusted users |
+| **Where** | servers only |
+| **Bot needs** | nothing |
+
+| Subcommand | Options | Reply |
+|---|---|---|
+| `enable`, `disable` | | `people here can use /imagine now`, or that it's off |
+| `status` | | Whether it's on here, whether the laptop answers and how full its queue is, its models, and who has the GPU |
+| `blacklist add` | `user` (required) | `@someone can't use /imagine here now` |
+| `blacklist remove` | `user` (required) | `@someone can use /imagine here again` |
+| `blacklist list` | | Who's blocked here |
+| `caps set` | `user` · `per_minute` · `per_hour` · `per_day` · `at_once` | The limits now; for everyone here, or with `user` for one person. 0 is no limit; what you leave out stays as it was |
+| `caps show` | `user` | The limits in effect, and who has their own |
+| `caps clear` | `user` | Back to the defaults, or for one person back to the server's |
+| `gpu on` | `hours`, 1 to 8 | Gives the laptop's GPU to image gen for that long, 1 hour by default, then it goes back by itself. Already on: nothing changes |
+| `gpu off` | | Gives it back now. Refused while images are being made, or when the owner turned it on themselves |
+| `gpu status` | | Who has the GPU, until when, and whether ComfyUI is running |
 
 ### Steal this emote (Apps menu)
 

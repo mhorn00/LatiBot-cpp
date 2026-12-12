@@ -1,0 +1,240 @@
+{
+ "unauthorized_401": [
+  401,
+  {
+   "error": "unauthorized",
+   "message": "Missing or wrong token."
+  }
+ ],
+ "health": [
+  200,
+  {
+   "ok": true,
+   "api_version": 1,
+   "queue_len": 0,
+   "bot_jobs_pending": 0,
+   "models": 1
+  }
+ ],
+ "models": [
+  200,
+  [
+   {
+    "id": "z-image-turbo",
+    "label": "Z-Image Turbo",
+    "description": "fast, photo-like",
+    "shapes": [
+     "square",
+     "portrait",
+     "landscape",
+     "wide"
+    ]
+   }
+  ]
+ ],
+ "bad_shape_400": [
+  400,
+  {
+   "error": "bad_request",
+   "message": "Z-Image Turbo supports: square, portrait, landscape, wide.",
+   "supported_shapes": [
+    "square",
+    "portrait",
+    "landscape",
+    "wide"
+   ]
+  }
+ ],
+ "unknown_model_404": [
+  404,
+  {
+   "error": "unknown_model",
+   "message": "That model isn't offered."
+  }
+ ],
+ "nsfw_403": [
+  403,
+  {
+   "error": "nsfw_disabled",
+   "message": "NSFW mode isn't available."
+  }
+ ],
+ "blocked_422": [
+  422,
+  {
+   "error": "blocked_prompt",
+   "message": "Nothing usable was left after the filter."
+  }
+ ],
+ "bad_requester_400": [
+  400,
+  {
+   "error": "bad_request",
+   "message": "requester.user_id and requester.guild_id must be Discord ids as strings."
+  }
+ ],
+ "generate_202": [
+  202,
+  {
+   "job_id": "1ba7e8743c74494f",
+   "state": "queued",
+   "queue_position": 0,
+   "final_prompt": "a red fox sitting in a snowy pine forest at dusk, warm light, photograph",
+   "removed": [
+    "nsfw"
+   ]
+  }
+ ],
+ "job_queued": [
+  200,
+  {
+   "job_id": "1ba7e8743c74494f",
+   "state": "queued",
+   "model": "z-image-turbo",
+   "shape": "landscape",
+   "seed": "12345",
+   "final_prompt": "a red fox sitting in a snowy pine forest at dusk, warm light, photograph",
+   "removed": [
+    "nsfw"
+   ],
+   "loras_added": [],
+   "queue_position": 0,
+   "progress": null,
+   "image_id": null,
+   "error": null,
+   "message": null,
+   "created": 1797117414.4377892,
+   "finished": null
+  }
+ ],
+ "job_running": [
+  200,
+  {
+   "job_id": "1ba7e8743c74494f",
+   "state": "running",
+   "model": "z-image-turbo",
+   "shape": "landscape",
+   "seed": "12345",
+   "final_prompt": "a red fox sitting in a snowy pine forest at dusk, warm light, photograph",
+   "removed": [
+    "nsfw"
+   ],
+   "loras_added": [],
+   "queue_position": null,
+   "progress": null,
+   "image_id": null,
+   "error": null,
+   "message": null,
+   "created": 1797117414.4377892,
+   "finished": null
+  }
+ ],
+ "job_done": [
+  200,
+  {
+   "job_id": "1ba7e8743c74494f",
+   "state": "done",
+   "model": "z-image-turbo",
+   "shape": "landscape",
+   "seed": "12345",
+   "final_prompt": "a red fox sitting in a snowy pine forest at dusk, warm light, photograph",
+   "removed": [
+    "nsfw"
+   ],
+   "loras_added": [],
+   "queue_position": null,
+   "progress": null,
+   "image_id": "1ba7e8743c74494f",
+   "error": null,
+   "message": null,
+   "created": 1797117414.4377892,
+   "finished": 1797117435.8916242
+  }
+ ],
+ "cancel": [
+  200,
+  {
+   "job_id": "dd41566b754e2f07",
+   "state": "failed",
+   "model": "z-image-turbo",
+   "shape": "square",
+   "seed": "87038091205712",
+   "final_prompt": "a lighthouse in a storm",
+   "removed": [],
+   "loras_added": [],
+   "queue_position": null,
+   "progress": null,
+   "image_id": null,
+   "error": "cancelled",
+   "message": "Cancelled.",
+   "created": 1797117436.1882663,
+   "finished": 1797117436.2057755
+  }
+ ],
+ "job_failed_cancelled": [
+  200,
+  {
+   "job_id": "dd41566b754e2f07",
+   "state": "failed",
+   "model": "z-image-turbo",
+   "shape": "square",
+   "seed": "87038091205712",
+   "final_prompt": "a lighthouse in a storm",
+   "removed": [],
+   "loras_added": [],
+   "queue_position": null,
+   "progress": null,
+   "image_id": null,
+   "error": "cancelled",
+   "message": "Cancelled.",
+   "created": 1797117436.1882663,
+   "finished": 1797117436.2057755
+  }
+ ],
+ "images": [
+  200,
+  {
+   "total": 1,
+   "offset": 0,
+   "items": [
+    {
+     "image_id": "1ba7e8743c74494f",
+     "model": "z-image-turbo",
+     "model_label": "Z-Image Turbo",
+     "prompt": "a red fox sitting in a snowy pine forest at dusk, warm light, photograph, nsfw",
+     "final_prompt": "a red fox sitting in a snowy pine forest at dusk, warm light, photograph",
+     "seed": "12345",
+     "shape": "landscape",
+     "width": 1152,
+     "height": 896,
+     "user_id": "100000000000000001",
+     "user_name": "Claude test",
+     "guild_id": "200000000000000002",
+     "channel_id": "300000000000000003",
+     "created": 1797117414.4377892
+    }
+   ]
+  }
+ ],
+ "images_bad_400": [
+  400,
+  {
+   "error": "bad_request",
+   "message": "guild_id (and user_id, if given) must be Discord ids."
+  }
+ ],
+ "release_not_held_409": [
+  409,
+  {
+   "error": "bad_state",
+   "message": "The job is done, not held."
+  }
+ ],
+ "unknown_job_404": [
+  404,
+  {
+   "error": "not_found",
+   "message": "No such job."
+  }
+ ]
+}
