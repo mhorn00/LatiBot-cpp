@@ -58,7 +58,7 @@ TEST_CASE("the imagegen module adds /imagine, /gallery and /imagegen", "[imagege
 TEST_CASE("with a laptop in the config, its token is masked in the log channel", "[imagegen]") {
     const latibot::testing::scoped_env token("COMFY_BOT_TOKEN", "a-secret-token");
     test_host bot;
-    bot.bootstrap_settings.sections["imagegen"] = {{"url", "http://192.168.1.10:8188"}};
+    bot.bootstrap_settings.sections["imagegen"] = {{"url", "http://192.0.2.10:8188"}};
     const module_list modules = start_imagegen(bot);
     CHECK(bot.secrets == std::vector<std::string>{"a-secret-token"});
 }

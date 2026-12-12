@@ -113,7 +113,7 @@ TEST_CASE("a refusal says why, and nothing answering is the laptop being off", "
 
 TEST_CASE("every call carries the token, to the bot's API under ComfyUI's address", "[imagegen]") {
     mock_http http;
-    laptop_api api(http, "http://192.168.1.10:8188/", "secret-token");
+    laptop_api api(http, "http://192.0.2.10:8188/", "secret-token");
     CHECK(api.configured());
     CHECK_FALSE(laptop_api(http, "", "t").configured());
     CHECK_FALSE(laptop_api(http, "http://x", "").configured());
@@ -126,7 +126,7 @@ TEST_CASE("every call carries the token, to the bot's API under ComfyUI's addres
 
     REQUIRE(http.requests.size() == 1);
     const auto& sent = http.requests.front();
-    CHECK(sent.url == "http://192.168.1.10:8188/t2i/bot/api/jobs/job%2Fwith%20space");
+    CHECK(sent.url == "http://192.0.2.10:8188/t2i/bot/api/jobs/job%2Fwith%20space");
     CHECK(sent.method == latibot::ports::http_method::get);
     CHECK(std::ranges::find(sent.headers, std::pair<std::string, std::string>{"Authorization", "Bearer secret-token"}) !=
           sent.headers.end());
@@ -136,7 +136,7 @@ TEST_CASE("every call carries the token, to the bot's API under ComfyUI's addres
     REQUIRE(refused.has_value());
     REQUIRE_FALSE(refused->has_value());
     CHECK(refused->error().code == "busy");
-    CHECK(http.requests.back().url == "http://192.168.1.10:8188/t2i/bot/api/generate");
+    CHECK(http.requests.back().url == "http://192.0.2.10:8188/t2i/bot/api/generate");
     CHECK(http.requests.back().method == latibot::ports::http_method::post);
 
     http.queue(200, "\x89PNG...");
@@ -144,11 +144,11 @@ TEST_CASE("every call carries the token, to the bot's API under ComfyUI's addres
     REQUIRE(image.has_value());
     REQUIRE(image->has_value());
     CHECK(**image == "\x89PNG...");
-    CHECK(http.requests.back().url == "http://192.168.1.10:8188/t2i/bot/api/images/img-1?format=png");
+    CHECK(http.requests.back().url == "http://192.0.2.10:8188/t2i/bot/api/images/img-1?format=png");
 
     http.queue(200, "{}");
     CHECK(api.release("j").sync_wait_for(2s)->has_value());
-    CHECK(http.requests.back().url == "http://192.168.1.10:8188/t2i/bot/api/jobs/j/release");
+    CHECK(http.requests.back().url == "http://192.0.2.10:8188/t2i/bot/api/jobs/j/release");
 }
 
 TEST_CASE("the laptop's own recorded answers read as they should", "[imagegen]") {

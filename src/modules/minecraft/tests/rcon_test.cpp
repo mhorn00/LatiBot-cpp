@@ -44,12 +44,12 @@ TEST_CASE("a packet still arriving is nothing yet, and one that can't be a packe
 }
 
 TEST_CASE("an address is a host and a port", "[minecraft]") {
-    const auto read = parse_endpoint("192.168.1.54:25575");
+    const auto read = parse_endpoint("192.0.2.54:25575");
     REQUIRE(read.has_value());
-    CHECK(read->host == "192.168.1.54");
+    CHECK(read->host == "192.0.2.54");
     CHECK(read->port == 25575);
     CHECK_FALSE(parse_endpoint("").has_value());
-    CHECK_FALSE(parse_endpoint("192.168.1.54").has_value());
+    CHECK_FALSE(parse_endpoint("192.0.2.54").has_value());
     CHECK_FALSE(parse_endpoint(":25575").has_value());
     CHECK_FALSE(parse_endpoint("host:0").has_value());
     CHECK_FALSE(parse_endpoint("host:70000").has_value());

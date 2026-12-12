@@ -15,9 +15,12 @@ the SFW filter, the output check, its own queue).
 
 | | Where |
 |---|---|
-| ComfyUI and the bot's API | the laptop, `http://192.168.1.10:8188`, home LAN and tailnet only, never public |
-| The bot | CT 104 on the Proxmox host, `192.168.1.53`, the same LAN |
-| The GPU switch | `C:\ImageGen\bot_gpu.ps1` on the laptop, reached by SSH with a forced command |
+| ComfyUI and the bot's API | the owner's laptop, port 8188, on the home network only, never public |
+| The bot | its own host on the same network |
+| The GPU switch | `bot_gpu.ps1` on the laptop, reached by SSH with a forced command |
+
+The addresses, accounts and paths of the real setup are in private notes
+outside the repo (`private/`, which git ignores).
 
 The laptop's GPU serves either the LLM gateway or ComfyUI. When the gateway has
 it, ComfyUI is stopped and its API is down with it: the bot says image gen is
@@ -139,9 +142,9 @@ tests read.
 
 | Key | |
 |---|---|
-| `url` | `http://192.168.1.10:8188`. Empty: idle. |
+| `url` | `http://<laptop>:8188`. Empty: idle. |
 | `poll_seconds` | How often a job is asked about, 1 to 30; 2. |
-| `gpu_command` | e.g. `/usr/bin/ssh -i /opt/bots/.ssh/imagegen_gpu -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/opt/bots/.ssh/known_hosts <user>@192.168.1.10 {action}`. Empty: no `/imagegen gpu`. |
+| `gpu_command` | e.g. `/usr/bin/ssh -i <key> -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=<known_hosts> <user>@<laptop> {action}`. Empty: no `/imagegen gpu`. |
 | `gpu_hours` | How long `gpu on` and the admins' "Turn it on" button last, 1 to 8; 1. |
 
 `COMFY_BOT_TOKEN`, in `.env` or the environment, is the token the laptop's
@@ -161,9 +164,9 @@ tests read.
 ## 7. The GPU switch
 
 `gpu_command` is a program and its arguments, split on spaces and never given
-to a shell, with `{action}` replaced by `status`, `on <hours>` or `off`. On the
-homelab it is SSH into the laptop with a key of its own, which the laptop's
-`authorized_keys` restricts to `bot_gpu.ps1` from 192.168.1.53. The script
+to a shell, with `{action}` replaced by `status`, `on <hours>` or `off`. In the
+deployment it is SSH into the laptop with a key of its own, which the laptop's
+`authorized_keys` restricts to `bot_gpu.ps1`, from the bot's address only. The script
 reads `SSH_ORIGINAL_COMMAND` and accepts only those three. It runs on a thread
 of its own for up to three minutes: turning image mode on waits for the
 gateway to stop and ComfyUI to start.

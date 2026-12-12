@@ -298,7 +298,7 @@ TEST_CASE("after a restart, what was being made is followed again, and what neve
 
 TEST_CASE("the GPU switch runs the configured command with the action in it", "[imagegen]") {
     service_fixture test;
-    test.config.gpu_command = "/usr/bin/ssh -i key latios@laptop {action}";
+    test.config.gpu_command = "/usr/bin/ssh -i key user@laptop {action}";
     image_service switching(test.config, test.api, test.jobs, test.discord, test.clock);
     REQUIRE(switching.has_gpu_switch());
 
@@ -315,7 +315,7 @@ TEST_CASE("the GPU switch runs the configured command with the action in it", "[
     const auto outcome = latibot::testing::finished_within(switching.gpu(gpu_action_on(2)), 5s);
     REQUIRE(outcome.has_value());
     CHECK(outcome->what == gpu_outcome::kind::done);
-    CHECK(ran == std::vector<std::string>{"-i", "key", "latios@laptop", "on 2"});
+    CHECK(ran == std::vector<std::string>{"-i", "key", "user@laptop", "on 2"});
 
     CHECK_FALSE(test.service.has_gpu_switch());
 }

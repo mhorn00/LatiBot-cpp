@@ -84,7 +84,7 @@ TEST_CASE("the minecraft README lists what the module registers", "[minecraft]")
 TEST_CASE("a server in the config with its secret missing doesn't connect", "[minecraft]") {
     const latibot::testing::scoped_env no_secret("MINECRAFT_SECRET_MAIN", nullptr);
     test_host bot;
-    bot.bootstrap_settings.sections["minecraft"] = {{"management_url", "wss://192.168.1.54:25585"}};
+    bot.bootstrap_settings.sections["minecraft"] = {{"management_url", "wss://192.0.2.54:25585"}};
     const module_list modules = start_minecraft(bot);
     CHECK(bot.secrets.empty());
 }

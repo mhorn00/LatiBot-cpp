@@ -144,7 +144,7 @@ using api_result = std::expected<T, api_failure>;
 /// The laptop's API, over the bot's HTTP client.
 class laptop_api {
 public:
-    /// `base_url` is ComfyUI's, such as `http://192.168.1.10:8188`.
+    /// `base_url` is ComfyUI's, such as `http://192.0.2.10:8188`.
     laptop_api(ports::http_client& http, std::string base_url, std::string token);
 
     /// Whether there is a laptop to ask: a URL and a token.
