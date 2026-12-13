@@ -24,6 +24,10 @@ TEST_CASE("health, models, an accepted job and a job's status are read as the co
     CHECK(health->queue_length == 3);
     CHECK(health->bot_jobs_pending == 1);
     CHECK(health->version == 1);
+    CHECK_FALSE(health->nsfw_enabled);
+    CHECK(read_health(nlohmann::json::parse(R"({"ok": true, "nsfw_enabled": true})"))->nsfw_enabled);
+    CHECK(read_models(nlohmann::json::parse(R"([{"id": "m", "nsfw": true}])"))->front().nsfw);
+    CHECK(read_job(nlohmann::json::parse(R"({"state": "done", "mode": "nsfw"})"))->mode == "nsfw");
 
     const auto models = read_models(nlohmann::json::parse(
         R"([{"id": "zimage-turbo", "label": "Z-Image Turbo", "description": "fast", "shapes": ["square", "portrait"]},
@@ -84,6 +88,8 @@ TEST_CASE("generate sends Discord ids and the seed as strings, in sfw mode", "[i
     CHECK(body["requester"]["user_id"] == "987654321098765432");
     CHECK(body["requester"]["guild_id"] == "2");
     CHECK(body["requester"]["channel_id"] == "3");
+
+    CHECK(generate_body({.model = "m", .prompt = "p", .mode = "nsfw"})["mode"] == "nsfw");
 
     CHECK_FALSE(generate_body({.model = "m", .prompt = "p"}).contains("seed"));
 }

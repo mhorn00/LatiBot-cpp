@@ -43,6 +43,8 @@ struct health_report {
     int queue_length = 0;
     int bot_jobs_pending = 0;
     int version = 0;
+    /// The owner's switch for NSFW mode, on the laptop's own page.
+    bool nsfw_enabled = false;
 };
 
 struct model_info {
@@ -52,6 +54,8 @@ struct model_info {
     std::string description{};
     /// Which of `every_shape` it makes.
     std::vector<std::string> shapes{};
+    /// Whether it may be asked for in NSFW mode.
+    bool nsfw = false;
 };
 
 /// Who asked, for the laptop's gallery and its logs.
@@ -68,7 +72,9 @@ struct generate_request {
     std::string shape = "square";
     /// Digits; nothing for the laptop to choose.
     std::optional<std::string> seed{};
-    requester who;
+    /// "sfw", or "nsfw" where the bot allowed it (§2.4).
+    std::string mode = "sfw";
+    requester who{};
 };
 
 /// The laptop took the job.
@@ -96,6 +102,8 @@ struct job_status {
     /// blocked_prompt; empty otherwise.
     std::string error{};
     std::string message{};
+    /// "sfw" or "nsfw".
+    std::string mode{};
 };
 
 /// Why a call came to nothing.

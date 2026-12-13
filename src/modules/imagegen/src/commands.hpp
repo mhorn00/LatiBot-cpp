@@ -31,6 +31,10 @@ namespace latibot::imagegen {
 /// admin turns it on.
 inline constexpr std::string_view enabled_setting = "imagegen_enabled";
 
+/// The per-server setting for NSFW images: off, everyone or listed (§2.4);
+/// off until an admin says otherwise.
+inline constexpr std::string_view nsfw_setting = "imagegen_nsfw";
+
 /// Hands a coroutine to the bot to run to its end.
 using detacher = std::function<void(dpp::task<void>, std::string)>;
 
@@ -40,12 +44,20 @@ struct imagegen_parts {
     job_store* jobs = nullptr;
     block_store* blocks = nullptr;
     cap_store* caps = nullptr;
+    nsfw_store* nsfw = nullptr;
     config::guild_settings* settings = nullptr;
     ports::clock* clock = nullptr;
     ports::discord_gateway* gateway = nullptr;
     const config::bootstrap* bootstrap = nullptr;
     detacher detach{};
 };
+
+/// Whether the channel an interaction came from is age-restricted, or is a
+/// thread of one: the only place an NSFW image may be asked for or listed.
+[[nodiscard]] auto age_restricted(const dpp::interaction& interaction, const ports::discord_gateway& gateway) -> bool;
+
+/// A server's NSFW setting, off when it has none.
+[[nodiscard]] auto server_nsfw_policy(const config::guild_settings& settings, dpp::snowflake guild) -> nsfw_policy;
 
 /// A seed as typed: digits only, that fit in 64 bits. Nothing otherwise.
 [[nodiscard]] auto parse_seed(std::string_view typed) -> std::optional<std::string>;
@@ -95,6 +107,7 @@ private:
     auto blacklist(const dpp::slashcommand_t& event, std::string_view action) -> dpp::task<void>;
     auto set_caps(const dpp::slashcommand_t& event, std::string_view action) -> dpp::task<void>;
     auto gpu(const dpp::slashcommand_t& event, std::string_view action) -> dpp::task<void>;
+    auto nsfw(const dpp::slashcommand_t& event, std::string_view action) -> dpp::task<void>;
 
     commands::command_info info_;
     imagegen_parts parts_;

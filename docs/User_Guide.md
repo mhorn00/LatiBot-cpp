@@ -1245,10 +1245,15 @@ answers `image gen is off in this server`.
 | **Where** | servers only, once enabled |
 | **Bot needs** | nothing; Send Messages and Attach Files for an image posted later |
 
-`/imagine prompt:<text> model shape seed`. `model` autocompletes from the
+`/imagine prompt:<text> model shape seed nsfw`. `model` autocompletes from the
 laptop's list, the first if you don't pick; `shape` is square (the default),
 portrait, landscape or wide; `seed` is a whole number, to make the same image
 again.
+
+`nsfw:true` asks for an NSFW image. It works only in an age-restricted
+channel, where the server's admins allowed it for you
+(`/imagegen nsfw`), and while the laptop's owner has NSFW mode on. The image
+is posted as a spoiler. Anything involving minors is refused, always.
 
 The reply is public: the prompt, then `waiting its turn: 2 ahead of it…`,
 `making it: 40%`, with a **Cancel** button for you or anybody who can manage
@@ -1268,6 +1273,8 @@ At a cap it says when you can ask again.
 
 If the laptop's output check holds an image, the reply says so, and the bot's
 trusted users are sent it to **Release** (it's posted here) or **Discard**.
+An NSFW image that's held is never sent over Discord: it can only be released
+from the laptop.
 
 #### `/gallery`
 
@@ -1280,7 +1287,8 @@ trusted users are sent it to **Release** (it's posted here) or **Discard**.
 
 `/gallery user`: the images made here, or one person's, newest first, ten to a
 page with ◀ / ▶, each with the start of its prompt, the model, who, when, and
-a link to it. Private.
+a link to it. Private. NSFW images (🔞) are listed only in age-restricted
+channels.
 
 #### `/imagegen`
 
@@ -1301,6 +1309,9 @@ a link to it. Private.
 | `caps set` | `user` · `per_minute` · `per_hour` · `per_day` · `at_once` | The limits now; for everyone here, or with `user` for one person. 0 is no limit; what you leave out stays as it was |
 | `caps show` | `user` | The limits in effect, and who has their own |
 | `caps clear` | `user` | Back to the defaults, or for one person back to the server's |
+| `nsfw server` | `who`: off, everyone or listed (required) | Who here may ask for NSFW images: nobody (the default), everybody, or only the people allowed one by one |
+| `nsfw user` | `user` · `action`: allow, deny or reset (both required) | Allows or denies one person; a denial always wins. Reset goes back to the server's setting |
+| `nsfw show` | | The setting here, and who is allowed or denied |
 | `gpu on` | `hours`, 1 to 8 | Gives the laptop's GPU to image gen for that long, 1 hour by default, then it goes back by itself. Already on: nothing changes |
 | `gpu off` | | Gives it back now. Refused while images are being made, or when the owner turned it on themselves |
 | `gpu status` | | Who has the GPU, until when, and whether ComfyUI is running |

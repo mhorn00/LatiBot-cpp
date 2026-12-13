@@ -14,6 +14,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <nlohmann/json.hpp>
+
 #include <chrono>
 #include <format>
 #include <string>
@@ -61,8 +63,9 @@ struct service_fixture {
     }
 
     /// A job alice asked for, written down as /imagine does.
-    auto reserve(std::string prompt = "a red fox") -> std::int64_t {
+    auto reserve(std::string prompt = "a red fox", std::string mode = "sfw") -> std::int64_t {
         image_job job;
+        job.mode = std::move(mode);
         job.guild_id = guild;
         job.channel_id = channel;
         job.user_id = alice;
@@ -329,4 +332,49 @@ TEST_CASE("asking the admins is once a half hour, for a person and for a server"
     CHECK(test.service.may_ask(dpp::snowflake{2000}, dpp::snowflake{3}));
     test.clock.advance(31min);
     CHECK(test.service.may_ask(guild, alice));
+}
+
+TEST_CASE("an NSFW image is sent as a spoiler, and asked for in NSFW mode", "[imagegen]") {
+    service_fixture test;
+    const std::int64_t row = test.reserve("something adult", "nsfw");
+    test.http.queue(202, R"({"job_id": "laptop-1", "state": "filtering", "queue_position": 0})");
+    REQUIRE(test.submit(row).taken);
+    CHECK(nlohmann::json::parse(test.http.requests.front().body)["mode"] == "nsfw");
+
+    test.http.queue(200, job_body("done", R"(, "image_id": "img-1", "mode": "nsfw")"));
+    test.http.queue(200, std::string(png));
+    test.follow(row, test.live());
+
+    const dpp::message& made = test.discord.interaction_edits.back().second;
+    REQUIRE(made.file_data.size() == 1);
+    CHECK(made.file_data.front().name == std::format("SPOILER_image-{}.png", row));
+}
+
+TEST_CASE("an NSFW image held as possibly showing a minor never reaches Discord", "[imagegen]") {
+    service_fixture test;
+    const std::int64_t row = test.reserve("something adult", "nsfw");
+    test.http.queue(202, R"({"job_id": "laptop-1", "state": "filtering", "queue_position": 0})");
+    REQUIRE(test.submit(row).taken);
+
+    const std::size_t asked_before = test.http.requests.size();
+    test.http.queue(200, job_body("held", R"(, "mode": "nsfw")"));
+    test.follow(row, test.live());
+
+    // Only the job was asked after: the held image itself never was.
+    CHECK(test.http.requests.size() == asked_before + 1);
+    REQUIRE(test.direct_messages.size() == 1);
+    const dpp::message& note = test.direct_messages.front().second;
+    CHECK(note.file_data.empty());
+    CHECK(note.content.contains("may show a minor"));
+    REQUIRE(note.components.size() == 1);
+    REQUIRE(note.components.front().components.size() == 1);
+    CHECK(note.components.front().components.front().label == "Discard");
+
+    // And it can't be released from Discord, even by an admin.
+    CHECK(test.service.release(row, admin).sync_wait_for(2s) ==
+          "that one can only be released from the laptop's page, once somebody has looked at it there");
+    CHECK(test.jobs.find(row)->state == "held");
+
+    test.http.queue(200, "{}");
+    CHECK(test.service.discard(row, admin).sync_wait_for(2s) == "discarded");
 }

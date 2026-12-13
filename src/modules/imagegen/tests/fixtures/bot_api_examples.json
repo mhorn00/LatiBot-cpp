@@ -13,7 +13,8 @@
    "api_version": 1,
    "queue_len": 0,
    "bot_jobs_pending": 0,
-   "models": 1
+   "models": 1,
+   "nsfw_enabled": false
   }
  ],
  "models": [
@@ -28,7 +29,8 @@
      "portrait",
      "landscape",
      "wide"
-    ]
+    ],
+    "nsfw": false
    }
   ]
  ],
@@ -56,7 +58,7 @@
   403,
   {
    "error": "nsfw_disabled",
-   "message": "NSFW mode isn't available."
+   "message": "NSFW mode is switched off."
   }
  ],
  "blocked_422": [
@@ -104,7 +106,8 @@
    "error": null,
    "message": null,
    "created": 1797117414.4377892,
-   "finished": null
+   "finished": null,
+   "mode": "sfw"
   }
  ],
  "job_running": [
@@ -126,7 +129,8 @@
    "error": null,
    "message": null,
    "created": 1797117414.4377892,
-   "finished": null
+   "finished": null,
+   "mode": "sfw"
   }
  ],
  "job_done": [
@@ -148,7 +152,8 @@
    "error": null,
    "message": null,
    "created": 1797117414.4377892,
-   "finished": 1797117435.8916242
+   "finished": 1797117435.8916242,
+   "mode": "sfw"
   }
  ],
  "cancel": [
@@ -168,7 +173,8 @@
    "error": "cancelled",
    "message": "Cancelled.",
    "created": 1797117436.1882663,
-   "finished": 1797117436.2057755
+   "finished": 1797117436.2057755,
+   "mode": "sfw"
   }
  ],
  "job_failed_cancelled": [
@@ -188,7 +194,8 @@
    "error": "cancelled",
    "message": "Cancelled.",
    "created": 1797117436.1882663,
-   "finished": 1797117436.2057755
+   "finished": 1797117436.2057755,
+   "mode": "sfw"
   }
  ],
  "images": [
@@ -211,7 +218,8 @@
      "user_name": "Claude test",
      "guild_id": "200000000000000002",
      "channel_id": "300000000000000003",
-     "created": 1797117414.4377892
+     "created": 1797117414.4377892,
+     "mode": "sfw"
     }
    ]
   }
@@ -235,6 +243,27 @@
   {
    "error": "not_found",
    "message": "No such job."
+  }
+ ],
+ "nsfw_model_403": [
+  403,
+  {
+   "error": "nsfw_disabled",
+   "message": "Z-Image Turbo isn't available in NSFW mode."
+  }
+ ],
+ "release_nsfw_held_403": [
+  403,
+  {
+   "error": "release_on_laptop",
+   "message": "This picture can only be released on the laptop's /t2i/bot page."
+  }
+ ],
+ "image_nsfw_held_403": [
+  403,
+  {
+   "error": "release_on_laptop",
+   "message": "A picture held in NSFW mode isn't sent anywhere; review it on the laptop's /t2i/bot page."
   }
  ]
 }

@@ -39,6 +39,11 @@ auto strings_field(const nlohmann::json& body, std::string_view key) -> std::vec
     return read;
 }
 
+auto bool_field(const nlohmann::json& body, std::string_view key) -> bool {
+    const auto found = body.find(key);
+    return found != body.end() && found->is_boolean() && found->get<bool>();
+}
+
 auto parsed(std::string_view text) -> std::optional<nlohmann::json> {
     nlohmann::json body = nlohmann::json::parse(text, nullptr, false);
     if (body.is_discarded()) return std::nullopt;
@@ -100,11 +105,11 @@ auto is_pending(job_state state) -> bool {
 
 auto read_health(const nlohmann::json& body) -> std::optional<health_report> {
     if (!body.is_object()) return std::nullopt;
-    const auto ok = body.find("ok");
-    return health_report{.ok = ok != body.end() && ok->is_boolean() && ok->get<bool>(),
+    return health_report{.ok = bool_field(body, "ok"),
                          .queue_length = int_field(body, "queue_len").value_or(0),
                          .bot_jobs_pending = int_field(body, "bot_jobs_pending").value_or(0),
-                         .version = int_field(body, "api_version").value_or(0)};
+                         .version = int_field(body, "api_version").value_or(0),
+                         .nsfw_enabled = bool_field(body, "nsfw_enabled")};
 }
 
 auto read_models(const nlohmann::json& body) -> std::optional<std::vector<model_info>> {
@@ -119,7 +124,8 @@ auto read_models(const nlohmann::json& body) -> std::optional<std::vector<model_
         model_info model{.id = text_field(each, "id"),
                          .label = text_field(each, "label"),
                          .description = text_field(each, "description"),
-                         .shapes = strings_field(each, "shapes")};
+                         .shapes = strings_field(each, "shapes"),
+                         .nsfw = bool_field(each, "nsfw")};
         if (model.id.empty()) continue;
         if (model.label.empty()) model.label = model.id;
         if (model.shapes.empty()) model.shapes = {"square"};
@@ -163,6 +169,7 @@ auto read_job(const nlohmann::json& body) -> std::optional<job_status> {
     status.loras_added = strings_field(body, "loras_added");
     status.error = text_field(body, "error");
     status.message = text_field(body, "message");
+    status.mode = text_field(body, "mode");
     return status;
 }
 
@@ -202,7 +209,7 @@ auto generate_body(const generate_request& request) -> nlohmann::json {
     nlohmann::json body{{"model", request.model},
                         {"prompt", request.prompt},
                         {"shape", request.shape},
-                        {"mode", "sfw"},
+                        {"mode", request.mode},
                         {"requester",
                          {{"user_id", request.who.user_id.str()},
                           {"user_name", request.who.user_name},
