@@ -23,9 +23,9 @@ module registers, so this table cannot fall behind the code.
 | Message stages | none | ✓ |
 | Discord events | none | ✓ |
 | Timers | `the held image check`, every minute; `following images again`, once, 15 seconds after starting | ✓ |
-| Tables | `imagegen_jobs`, `imagegen_held_notes`, `imagegen_blocked`, `imagegen_caps` | ✓ |
+| Tables | `imagegen_jobs`, `imagegen_held_notes`, `imagegen_blocked`, `imagegen_caps`, `imagegen_nsfw_users` | ✓ |
 | Model tools | none | |
-| Per-server settings | imagegen_enabled, off until `/imagegen enable` | |
+| Per-server settings | imagegen_enabled, off until `/imagegen enable`; imagegen_nsfw, off, everyone or listed, off until `/imagegen nsfw server` | |
 | Config section | `imagegen.url`, `imagegen.poll_seconds`, `imagegen.gpu_command`, `imagegen.gpu_hours` | ✓ |
 | Environment | COMFY_BOT_TOKEN, the laptop's bearer token | |
 | Programs | ssh, through gpu_command, for `/imagegen gpu` | |
@@ -41,7 +41,7 @@ module registers, so this table cannot fall behind the code.
 | `src/module.cpp` | the module: its config, token, commands, buttons and timers |
 | `src/imagegen_config.hpp` | its config section |
 | `src/api.hpp`, `.cpp` | the laptop's API, version 1: its answers read, and the calls |
-| `src/store.hpp`, `.cpp` | its tables: jobs, the admins' notes on held images, the blacklist and the caps |
+| `src/store.hpp`, `.cpp` | its tables: jobs, the admins' notes on held images, the blacklist, the caps, and who may ask for NSFW images |
 | `src/service.hpp`, `.cpp` | an image from /imagine to the channel: sending, following, held images, the GPU switch |
 | `src/gpu.hpp`, `.cpp` | the GPU switch's status line and exit codes |
 | `src/render.hpp`, `.cpp` | what it says: progress, results, refusals, the gallery, the admins' notes |

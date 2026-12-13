@@ -28,7 +28,7 @@ offline, and an admin can turn it on from Discord (§7).
 
 ## 2. The commands
 
-### 2.1 `/imagine prompt [model] [shape] [seed]`
+### 2.1 `/imagine prompt [model] [shape] [seed] [nsfw]`
 
 For anybody, in a server where an admin ran `/imagegen enable`.
 
@@ -42,6 +42,7 @@ For anybody, in a server where an admin ran `/imagegen enable`.
 - **shape**: square, portrait, landscape or wide; square when not given. A
   shape the model doesn't make is refused before anything is sent.
 - **seed**: a whole number up to 2⁶⁴−1, sent as a string; random otherwise.
+- **nsfw**: NSFW mode (§2.4); off when not given.
 
 Refused privately, before anything is sent: image gen isn't set up or is off
 here, they are blocked, the prompt or seed is bad, the model or shape is
@@ -52,7 +53,8 @@ then the progress with a Cancel button, then the image.
 
 The images made in this server, newest first, ten a page, from the bot's own
 records: number, the start of the prompt as written, the model, who, when,
-and a link to the message it is in. Private to whoever asked.
+and a link to the message it is in. Private to whoever asked. NSFW images,
+marked 🔞, are listed only in an age-restricted channel.
 
 ### 2.3 `/imagegen` (Manage Server)
 
@@ -63,6 +65,9 @@ and a link to the message it is in. Private to whoever asked.
 | `blacklist add user`, `blacklist remove user`, `blacklist list` | who may not use `/imagine` here |
 | `caps set [user] [per_minute] [per_hour] [per_day] [at_once]` | limits for everyone here, or one person; 0 is no limit, and what isn't given is left as it was |
 | `caps show [user]`, `caps clear [user]` | the limits in effect; back to the server's, or the defaults |
+| `nsfw server off\|everyone\|listed` | who may ask for NSFW images here (§2.4); off until set |
+| `nsfw user user allow\|deny\|reset` | one person allowed or denied, or back to the server's setting |
+| `nsfw show` | the setting here, and who is allowed or denied |
 | `gpu on [hours]`, `gpu off`, `gpu status` | the GPU switch (§7); the bot's `trusted_users` only, whatever their server permissions |
 
 The default caps are ten an hour and two being made at once, per person per
@@ -71,6 +76,30 @@ defaults. What counts against a cap: an image made or released, and a
 blocked prompt, so the filter can't be probed for free. What doesn't: a held
 image, and a failure the laptop caused (cancelled, out of memory, ComfyUI
 restarted, timed out, lost).
+
+### 2.4 NSFW mode
+
+`/imagine nsfw:true` asks the laptop for NSFW mode, where its filter takes
+nothing out and refuses only anything to do with minors. The bot sends it
+only when all of these hold, and refuses privately otherwise:
+
+1. the channel is age-restricted, or is a thread in one: Discord allows
+   adult content nowhere else, spoilered or not;
+2. the server's setting (`/imagegen nsfw server`, `imagegen_nsfw` in
+   `guild_settings`) is `everyone`, or `listed` and the person was allowed;
+3. the person isn't denied (`imagegen_nsfw_users`): a denial always wins.
+
+Whether NSFW mode is on at all, and for which models, is the laptop owner's
+switch: the laptop answers 403 nsfw_disabled, and the bot says what it said.
+
+NSFW images are posted as spoilers (`SPOILER_image-N.png`): in the reply,
+in the channel, and when released. They count and refund like any other.
+
+An NSFW image the output check holds may show a minor. It is never fetched
+by the bot or sent over Discord: the trusted users' DM says it was held, with
+only a Discard button, and Release is refused. It can be released only on the
+laptop's own page, after a person has looked at it there; the held check then
+posts it, spoilered. The laptop enforces the same (403 release_on_laptop).
 
 ## 3. An image's life
 
@@ -155,11 +184,13 @@ tests read.
 - `imagegen_jobs`: every image asked for, with the prompt as written and as
   made, the LoRAs the laptop added, the state, whether it counts against the
   caps, and the reply it shows on. The caps are counted from here, so they
-  survive a restart.
+  survive a restart. `mode` is sfw or nsfw.
 - `imagegen_held_notes`: the DMs about each held image.
 - `imagegen_blocked`: the blacklist, per server.
 - `imagegen_caps`: per server (user 0) and per person; NULL leaves a window to
   the level above, 0 is no limit.
+- `imagegen_nsfw_users`: the people a server allowed (1) or denied (0) NSFW
+  images one by one.
 
 ## 7. The GPU switch
 

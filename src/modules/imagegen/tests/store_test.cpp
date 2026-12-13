@@ -179,3 +179,47 @@ TEST_CASE("the blacklist and the caps a server sets", "[imagegen]") {
     CHECK_FALSE(test.caps.clear(guild, alice));
     CHECK(test.caps.effective(guild, alice).per_hour == 5);
 }
+
+TEST_CASE("who may ask for NSFW images: the server's setting, and a denial always wins", "[imagegen]") {
+    CHECK_FALSE(nsfw_allowed(nsfw_policy::off, std::nullopt));
+    CHECK_FALSE(nsfw_allowed(nsfw_policy::off, true));
+    CHECK(nsfw_allowed(nsfw_policy::everyone, std::nullopt));
+    CHECK(nsfw_allowed(nsfw_policy::everyone, true));
+    CHECK_FALSE(nsfw_allowed(nsfw_policy::everyone, false));
+    CHECK_FALSE(nsfw_allowed(nsfw_policy::listed, std::nullopt));
+    CHECK(nsfw_allowed(nsfw_policy::listed, true));
+    CHECK_FALSE(nsfw_allowed(nsfw_policy::listed, false));
+
+    CHECK(parse_nsfw_policy("listed") == nsfw_policy::listed);
+    CHECK_FALSE(parse_nsfw_policy("sometimes").has_value());
+
+    store_fixture test;
+    nsfw_store people{test.db};
+    CHECK_FALSE(people.get(guild, alice).has_value());
+    people.set(guild, alice, true);
+    people.set(guild, bob, false);
+    people.set(guild, alice, false);
+    CHECK(people.get(guild, alice) == false);
+    CHECK(people.list(guild).size() == 2);
+    CHECK(people.reset(guild, alice));
+    CHECK_FALSE(people.reset(guild, alice));
+    CHECK_FALSE(people.get(dpp::snowflake{9}, bob).has_value());
+}
+
+TEST_CASE("a job keeps its mode, and the gallery leaves NSFW ones out unless asked", "[imagegen]") {
+    store_fixture test;
+    image_job safe = asked(alice, "a cat");
+    image_job adult = asked(alice, "something else");
+    adult.mode = "nsfw";
+    const std::int64_t safe_id = std::get<reserved>(test.jobs.reserve(safe, caps{}, at(1))).id;
+    const std::int64_t adult_id = std::get<reserved>(test.jobs.reserve(adult, caps{}, at(2))).id;
+    CHECK(test.jobs.find(adult_id)->mode == "nsfw");
+    CHECK(is_nsfw(*test.jobs.find(adult_id)));
+    finish(test.jobs, safe_id, "done", true, at(3));
+    finish(test.jobs, adult_id, "done", true, at(4));
+
+    CHECK(test.jobs.gallery(guild, std::nullopt).size() == 1);
+    CHECK(test.jobs.gallery(guild, std::nullopt, true).size() == 2);
+    CHECK(test.jobs.gallery(guild, alice, false).size() == 1);
+    CHECK(test.jobs.gallery(guild, bob, true).empty());
+}

@@ -10,6 +10,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -48,7 +49,14 @@ struct image_job {
     dpp::snowflake reply_message_id{};
     std::chrono::sys_seconds created_at{};
     std::chrono::sys_seconds updated_at{};
+    /// "sfw", or "nsfw" when it was asked for so (§2.4).
+    std::string mode = "sfw";
 };
+
+/// Whether a job was asked for in NSFW mode.
+[[nodiscard]] inline auto is_nsfw(const image_job& job) -> bool {
+    return job.mode == "nsfw";
+}
 
 /// The state of a job the laptop hasn't taken yet.
 inline constexpr std::string_view submitting = "submitting";
@@ -128,8 +136,10 @@ public:
     /// Held jobs newer than `since`, which the owner may yet release.
     [[nodiscard]] auto held(std::chrono::sys_seconds since) const -> std::vector<image_job>;
 
-    /// A server's finished images, newest first, or one person's.
-    [[nodiscard]] auto gallery(dpp::snowflake guild_id, std::optional<dpp::snowflake> user_id) const -> std::vector<image_job>;
+    /// A server's finished images, newest first, or one person's; NSFW ones
+    /// only with `with_nsfw`.
+    [[nodiscard]] auto gallery(dpp::snowflake guild_id, std::optional<dpp::snowflake> user_id, bool with_nsfw = false) const
+        -> std::vector<image_job>;
 
     /// How many images `user` has had counted in `window` before `now`.
     [[nodiscard]] auto counted_since(dpp::snowflake guild_id, dpp::snowflake user_id, std::chrono::sys_seconds since) const -> int;
@@ -139,6 +149,33 @@ public:
 
     auto add_note(std::int64_t id, dpp::snowflake channel_id, dpp::snowflake message_id) -> void;
     [[nodiscard]] auto notes(std::int64_t id) const -> std::vector<std::pair<dpp::snowflake, dpp::snowflake>>;
+
+private:
+    db::database* db_;
+};
+
+/// Who in a server may ask for NSFW images (§2.4): nobody, everybody, or
+/// only the people allowed one by one. A person denied never may.
+enum class nsfw_policy : std::uint8_t { off, everyone, listed };
+
+[[nodiscard]] auto to_string(nsfw_policy policy) -> std::string_view;
+[[nodiscard]] auto parse_nsfw_policy(std::string_view text) -> std::optional<nsfw_policy>;
+
+/// Whether `policy` and a person's own override, allowed or denied or
+/// neither, let them ask for NSFW images.
+[[nodiscard]] auto nsfw_allowed(nsfw_policy policy, std::optional<bool> person) -> bool;
+
+/// The people a server allowed or denied NSFW images one by one.
+class nsfw_store {
+public:
+    explicit nsfw_store(db::database& db) : db_(&db) {}
+
+    auto set(dpp::snowflake guild_id, dpp::snowflake user_id, bool allowed) -> void;
+    /// False when they had nothing set.
+    auto reset(dpp::snowflake guild_id, dpp::snowflake user_id) -> bool;
+    /// Allowed, denied, or nothing set.
+    [[nodiscard]] auto get(dpp::snowflake guild_id, dpp::snowflake user_id) const -> std::optional<bool>;
+    [[nodiscard]] auto list(dpp::snowflake guild_id) const -> std::vector<std::pair<dpp::snowflake, bool>>;
 
 private:
     db::database* db_;

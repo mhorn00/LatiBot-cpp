@@ -108,7 +108,11 @@ auto describe_failure(const api_failure& failure) -> std::string {
     }
     if (failure.code == "blocked_prompt") return "the filter blocked that prompt, so nothing was made";
     if (failure.code == "unknown_model") return "the laptop doesn't have that model any more; pick another";
-    if (failure.code == "nsfw_disabled") return "that mode is off";
+    if (failure.code == "nsfw_disabled") {
+        return failure.message.empty()
+                   ? std::string("NSFW mode is off on the laptop")
+                   : std::format("the laptop refused NSFW mode: {}", util::plain_text(util::truncate(failure.message, 300)));
+    }
     if (failure.code == "unauthorized") return "the laptop didn't accept my token; an admin needs to check it";
     if (failure.code == "bad_request" && !failure.supported_shapes.empty()) {
         std::string shapes;
@@ -159,7 +163,8 @@ auto render_gallery(std::span<const image_job> jobs, std::span<const model_info>
             const image_job& job = jobs[index];
             const std::vector<std::string_view> prompt_lines = util::lines(util::trim(job.prompt));
             const std::string_view first = prompt_lines.empty() ? std::string_view{} : prompt_lines.front();
-            std::string line = std::format("`#{}` {}", job.id, util::plain_text(util::truncate(first, gallery_prompt)));
+            std::string line =
+                std::format("`#{}` {}{}", job.id, is_nsfw(job) ? "🔞 " : "", util::plain_text(util::truncate(first, gallery_prompt)));
             line += std::format(" — {}, <@{}> {}", model_label(models, job.model), job.user_id.str(), discord_time(job.created_at, 'd'));
             if (!job.reply_message_id.empty())
                 line += std::format(" [view]({})", message_link(job.guild_id, job.channel_id, job.reply_message_id));
@@ -185,7 +190,10 @@ namespace {
 
 auto note_text(const image_job& job, std::string_view model) -> std::string {
     std::string text =
-        std::format("An image <@{}> asked for in <#{}> was held by the output check.\n", job.user_id.str(), job.channel_id.str());
+        is_nsfw(job)
+            ? std::format("An NSFW image <@{}> asked for in <#{}> was held: the output check thinks it may show a minor.\n",
+                          job.user_id.str(), job.channel_id.str())
+            : std::format("An image <@{}> asked for in <#{}> was held by the output check.\n", job.user_id.str(), job.channel_id.str());
     text += quoted(job.prompt, 600);
     text += std::format("-# {} · {}", model, job.shape);
     if (!job.final_prompt.empty()) {
@@ -197,11 +205,16 @@ auto note_text(const image_job& job, std::string_view model) -> std::string {
 } // namespace
 
 auto held_note(const image_job& job, std::string_view model) -> dpp::message {
-    dpp::message note(
-        util::truncate(note_text(job, model) + "\nRelease posts it where it was asked for; Discard throws it away.", message_limit));
+    // An NSFW hold is never sent over Discord, and only released after a
+    // person has looked at it on the laptop (§3).
+    dpp::message note(util::truncate(
+        note_text(job, model) + (is_nsfw(job) ? "\nThe image isn't sent here. Look at it on the laptop's /t2i/bot page, and release it "
+                                                "from there if it's fine; Discard throws it away."
+                                              : "\nRelease posts it where it was asked for; Discard throws it away."),
+        message_limit));
     note.set_allowed_mentions();
     dpp::component row;
-    row.add_component(button(release_view, std::to_string(job.id), "Release", dpp::cos_success));
+    if (!is_nsfw(job)) row.add_component(button(release_view, std::to_string(job.id), "Release", dpp::cos_success));
     row.add_component(button(discard_view, std::to_string(job.id), "Discard", dpp::cos_danger));
     note.add_component(row);
     return note;
