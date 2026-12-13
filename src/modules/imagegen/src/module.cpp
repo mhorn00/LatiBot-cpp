@@ -44,6 +44,7 @@ public:
           jobs_(bot.database()),
           blocks_(bot.database()),
           caps_(bot.database()),
+          nsfw_(bot.database()),
           service_(config_, api_, jobs_, bot.gateway(), bot.clock()),
           panel_(parts(bot)) {}
 
@@ -101,6 +102,7 @@ private:
                 .jobs = &jobs_,
                 .blocks = &blocks_,
                 .caps = &caps_,
+                .nsfw = &nsfw_,
                 .settings = &bot.settings(),
                 .clock = &bot.clock(),
                 .gateway = &bot.gateway(),
@@ -114,6 +116,7 @@ private:
     job_store jobs_;
     block_store blocks_;
     cap_store caps_;
+    nsfw_store nsfw_;
     image_service service_;
     imagegen_panel panel_;
 };

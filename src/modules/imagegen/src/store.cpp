@@ -13,7 +13,7 @@ namespace {
 
 // Append only: once a version has shipped, its SQL is never edited, and a
 // change becomes the next version.
-constexpr std::array<db::migration, 1> steps{{
+constexpr std::array<db::migration, 2> steps{{
     {.version = 1, .name = "images, blocks and caps", .sql = R"sql(
         -- Every image asked for with /imagine.
         CREATE TABLE imagegen_jobs (
@@ -80,11 +80,24 @@ constexpr std::array<db::migration, 1> steps{{
             PRIMARY KEY (guild_id, user_id)
         );
      )sql"},
+    {.version = 2, .name = "nsfw mode", .sql = R"sql(
+        -- 'sfw', or 'nsfw' for an image asked for in NSFW mode.
+        ALTER TABLE imagegen_jobs ADD COLUMN mode TEXT NOT NULL DEFAULT 'sfw';
+
+        -- The people a server allowed (1) or denied (0) NSFW images one
+        -- by one. A denial wins over the server's setting.
+        CREATE TABLE imagegen_nsfw_users (
+            guild_id INTEGER NOT NULL,
+            user_id  INTEGER NOT NULL,
+            allowed  INTEGER NOT NULL,
+            PRIMARY KEY (guild_id, user_id)
+        );
+     )sql"},
 }};
 
 constexpr std::string_view job_columns =
     "id, job_id, guild_id, channel_id, user_id, model, shape, prompt, final_prompt, loras, seed, image_id, state, error, counts, "
-    "reply_message_id, created_at, updated_at";
+    "reply_message_id, created_at, updated_at, mode";
 
 auto read_job(const db::statement& row) -> image_job {
     image_job job;
@@ -106,6 +119,7 @@ auto read_job(const db::statement& row) -> image_job {
     job.reply_message_id = row.get<dpp::snowflake>(15);
     job.created_at = row.get<std::chrono::sys_seconds>(16);
     job.updated_at = row.get<std::chrono::sys_seconds>(17);
+    job.mode = row.get<std::string>(18);
     return job;
 }
 
@@ -172,9 +186,9 @@ auto job_store::reserve(const image_job& job, const caps& limits, std::chrono::s
     }
 
     db_->prepare(
-           "INSERT INTO imagegen_jobs (guild_id, channel_id, user_id, model, shape, prompt, seed, state, counts, created_at, updated_at) "
-           "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)",
-           job.guild_id, job.channel_id, job.user_id, job.model, job.shape, job.prompt, job.seed, submitting, now, now)
+           "INSERT INTO imagegen_jobs (guild_id, channel_id, user_id, model, shape, prompt, seed, state, counts, created_at, updated_at, "
+           "mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)",
+           job.guild_id, job.channel_id, job.user_id, job.model, job.shape, job.prompt, job.seed, submitting, now, now, job.mode)
         .run();
     return reserved{.id = db_->last_insert_rowid()};
 }
@@ -227,17 +241,11 @@ auto job_store::held(std::chrono::sys_seconds since) const -> std::vector<image_
     return read_jobs(query);
 }
 
-auto job_store::gallery(dpp::snowflake guild_id, std::optional<dpp::snowflake> user_id) const -> std::vector<image_job> {
-    if (user_id) {
-        auto query = db_->prepare(std::format("SELECT {} FROM imagegen_jobs WHERE guild_id = ? AND user_id = ? AND state IN ('done', "
-                                              "'released') ORDER BY id DESC",
-                                              job_columns),
-                                  guild_id, *user_id);
-        return read_jobs(query);
-    }
-    auto query = db_->prepare(
-        std::format("SELECT {} FROM imagegen_jobs WHERE guild_id = ? AND state IN ('done', 'released') ORDER BY id DESC", job_columns),
-        guild_id);
+auto job_store::gallery(dpp::snowflake guild_id, std::optional<dpp::snowflake> user_id, bool with_nsfw) const -> std::vector<image_job> {
+    auto query = db_->prepare(std::format("SELECT {} FROM imagegen_jobs WHERE guild_id = ? AND state IN ('done', 'released') "
+                                          "AND (? OR mode != 'nsfw') AND (? = 0 OR user_id = ?) ORDER BY id DESC",
+                                          job_columns),
+                              guild_id, with_nsfw, user_id.has_value(), user_id.value_or(dpp::snowflake{}));
     return read_jobs(query);
 }
 
@@ -257,6 +265,69 @@ auto job_store::notes(std::int64_t id) const -> std::vector<std::pair<dpp::snowf
     std::vector<std::pair<dpp::snowflake, dpp::snowflake>> found;
     while (query.step())
         found.emplace_back(query.get<dpp::snowflake>(0), query.get<dpp::snowflake>(1));
+    return found;
+}
+
+// --------------------------------------------------------------------------
+
+auto to_string(nsfw_policy policy) -> std::string_view {
+    switch (policy) {
+    case nsfw_policy::off:
+        return "off";
+    case nsfw_policy::everyone:
+        return "everyone";
+    case nsfw_policy::listed:
+        return "listed";
+    }
+    return "off";
+}
+
+auto parse_nsfw_policy(std::string_view text) -> std::optional<nsfw_policy> {
+    for (const nsfw_policy policy : {nsfw_policy::off, nsfw_policy::everyone, nsfw_policy::listed}) {
+        if (text == to_string(policy)) return policy;
+    }
+    return std::nullopt;
+}
+
+auto nsfw_allowed(nsfw_policy policy, std::optional<bool> person) -> bool {
+    if (person == false) return false; // A denial always wins.
+    switch (policy) {
+    case nsfw_policy::off:
+        return false;
+    case nsfw_policy::everyone:
+        return true;
+    case nsfw_policy::listed:
+        return person == true;
+    }
+    return false;
+}
+
+auto nsfw_store::set(dpp::snowflake guild_id, dpp::snowflake user_id, bool allowed) -> void {
+    db_->prepare(
+           "INSERT INTO imagegen_nsfw_users (guild_id, user_id, allowed) VALUES (?, ?, ?) "
+           "ON CONFLICT (guild_id, user_id) DO UPDATE SET allowed = excluded.allowed",
+           guild_id, user_id, allowed)
+        .run();
+}
+
+auto nsfw_store::reset(dpp::snowflake guild_id, dpp::snowflake user_id) -> bool {
+    const auto guard = db_->lock();
+    db_->prepare("DELETE FROM imagegen_nsfw_users WHERE guild_id = ? AND user_id = ?", guild_id, user_id).run();
+    return db_->changes() > 0;
+}
+
+auto nsfw_store::get(dpp::snowflake guild_id, dpp::snowflake user_id) const -> std::optional<bool> {
+    auto query = db_->prepare("SELECT allowed FROM imagegen_nsfw_users WHERE guild_id = ? AND user_id = ?", guild_id, user_id);
+    if (!query.step()) return std::nullopt;
+    return query.get<bool>(0);
+}
+
+auto nsfw_store::list(dpp::snowflake guild_id) const -> std::vector<std::pair<dpp::snowflake, bool>> {
+    auto query =
+        db_->prepare("SELECT user_id, allowed FROM imagegen_nsfw_users WHERE guild_id = ? ORDER BY allowed DESC, user_id", guild_id);
+    std::vector<std::pair<dpp::snowflake, bool>> found;
+    while (query.step())
+        found.emplace_back(query.get<dpp::snowflake>(0), query.get<bool>(1));
     return found;
 }
 

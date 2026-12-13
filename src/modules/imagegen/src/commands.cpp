@@ -93,6 +93,26 @@ auto checked_int(std::optional<std::int64_t> value) -> std::optional<int> {
 
 } // namespace
 
+auto age_restricted(const dpp::interaction& interaction, const ports::discord_gateway& gateway) -> bool {
+    if (interaction.channel.is_nsfw()) return true;
+    // A thread is as age-restricted as the channel it is in.
+    std::optional<dpp::snowflake> parent = gateway.thread_parent(interaction.channel_id);
+    const dpp::channel_type type = interaction.channel.get_type();
+    const bool thread =
+        type == dpp::CHANNEL_PUBLIC_THREAD || type == dpp::CHANNEL_PRIVATE_THREAD || type == dpp::CHANNEL_ANNOUNCEMENT_THREAD;
+    if (!parent && thread && !interaction.channel.parent_id.empty()) parent = interaction.channel.parent_id;
+    if (!parent) {
+        const auto details = gateway.channel_details(interaction.channel_id);
+        return details && details->age_restricted;
+    }
+    const auto details = gateway.channel_details(*parent);
+    return details && details->age_restricted;
+}
+
+auto server_nsfw_policy(const config::guild_settings& settings, dpp::snowflake guild) -> nsfw_policy {
+    return parse_nsfw_policy(settings.get(guild, nsfw_setting, "off")).value_or(nsfw_policy::off);
+}
+
 auto parse_seed(std::string_view typed) -> std::optional<std::string> {
     const std::string_view digits = util::trim(typed);
     if (digits.empty() || digits.size() > 20) return std::nullopt;
@@ -129,6 +149,8 @@ auto imagine_command::build(const std::string& name, dpp::snowflake application_
     payload.add_option(
         dpp::command_option(dpp::co_string, "seed", "A number, to make the same image again. Random if you don't pick.", false)
             .set_max_length(20));
+    payload.add_option(
+        dpp::command_option(dpp::co_boolean, "nsfw", "NSFW mode: only in age-restricted channels, where this server allows it.", false));
     return payload;
 }
 
@@ -190,6 +212,21 @@ auto imagine_command::execute(const dpp::slashcommand_t& event) -> dpp::task<voi
     std::string shape = commands::string_option(event, "shape");
     if (shape.empty()) shape = "square";
 
+    // NSFW: an age-restricted channel, and the server and its admins'
+    // say-so for this person (§2.4). Whether NSFW mode is on, and which
+    // models it allows, the laptop decides: its 403 says which.
+    const bool nsfw = commands::bool_option(event, "nsfw").value_or(false);
+    if (nsfw) {
+        if (!age_restricted(event.command, *parts_.gateway)) {
+            co_await event.co_reply(refusal(event, "NSFW images are only for age-restricted channels"));
+            co_return;
+        }
+        if (!nsfw_allowed(server_nsfw_policy(*parts_.settings, guild), parts_.nsfw->get(guild, who.id))) {
+            co_await event.co_reply(refusal(event, "NSFW images aren't allowed for you here"));
+            co_return;
+        }
+    }
+
     // The model, from the list the laptop last gave. Without one yet, the
     // laptop decides: it knows its own.
     std::string model(util::trim(commands::string_option(event, "model")));
@@ -217,6 +254,7 @@ auto imagine_command::execute(const dpp::slashcommand_t& event) -> dpp::task<voi
     job.shape = shape;
     job.prompt = prompt;
     job.seed = seed;
+    job.mode = nsfw ? "nsfw" : "sfw";
     const auto now = std::chrono::floor<std::chrono::seconds>(parts_.clock->now());
     const auto reservation = parts_.jobs->reserve(job, parts_.caps->effective(guild, who.id), now);
     if (const auto* over = std::get_if<over_cap>(&reservation)) {
@@ -295,7 +333,10 @@ auto gallery_command::build(const std::string& name, dpp::snowflake application_
 auto gallery_command::execute(const dpp::slashcommand_t& event) -> dpp::task<void> {
     const dpp::snowflake guild = event.command.guild_id;
     const std::optional<dpp::snowflake> person = commands::snowflake_option(event, "user");
-    co_await event.co_reply(result(event, render_gallery(parts_.jobs->gallery(guild, person), parts_.service->models(), person, 0)));
+    // NSFW images are listed only where they may be shown.
+    const bool with_nsfw = age_restricted(event.command, *parts_.gateway);
+    co_await event.co_reply(
+        result(event, render_gallery(parts_.jobs->gallery(guild, person, with_nsfw), parts_.service->models(), person, 0)));
 }
 
 // --------------------------------------------------------------------------
@@ -355,6 +396,24 @@ auto imagegen_command::build(const std::string& name, dpp::snowflake application
     gpu_group.add_option(dpp::command_option(dpp::co_sub_command, "status", "Who has the GPU, and until when."));
     payload.add_option(gpu_group);
 
+    dpp::command_option nsfw_group(dpp::co_sub_command_group, "nsfw", "Who may ask /imagine for NSFW images here.");
+    dpp::command_option nsfw_server(dpp::co_sub_command, "server", "Nobody, everybody, or only the people allowed one by one.");
+    dpp::command_option policy(dpp::co_string, "who", "Who may.", true);
+    for (const nsfw_policy each : {nsfw_policy::off, nsfw_policy::everyone, nsfw_policy::listed}) {
+        policy.add_choice(dpp::command_option_choice(std::string(to_string(each)), std::string(to_string(each))));
+    }
+    nsfw_server.add_option(policy);
+    dpp::command_option nsfw_user(dpp::co_sub_command, "user", "Allow or deny one person; a denial always wins.");
+    nsfw_user.add_option(user_option("Who.", true));
+    dpp::command_option choice(dpp::co_string, "action", "Allow, deny, or back to the server's setting.", true);
+    for (const std::string_view each : {"allow", "deny", "reset"})
+        choice.add_choice(dpp::command_option_choice(std::string(each), std::string(each)));
+    nsfw_user.add_option(choice);
+    nsfw_group.add_option(nsfw_server);
+    nsfw_group.add_option(nsfw_user);
+    nsfw_group.add_option(dpp::command_option(dpp::co_sub_command, "show", "The setting here, and who is allowed or denied."));
+    payload.add_option(nsfw_group);
+
     return payload;
 }
 
@@ -376,6 +435,8 @@ auto imagegen_command::execute(const dpp::slashcommand_t& event) -> dpp::task<vo
         co_await blacklist(event, std::string_view(action).substr(10));
     } else if (action.starts_with("caps ")) {
         co_await set_caps(event, std::string_view(action).substr(5));
+    } else if (action.starts_with("nsfw ")) {
+        co_await nsfw(event, std::string_view(action).substr(5));
     } else if (action.starts_with("gpu ")) {
         co_await gpu(event, std::string_view(action).substr(4));
     } else {
@@ -530,6 +591,56 @@ auto imagegen_command::gpu(const dpp::slashcommand_t& event, std::string_view ac
     co_await answer_deferred(event, result(event, plain(util::truncate(said, 2000))));
 }
 
+auto imagegen_command::nsfw(const dpp::slashcommand_t& event, std::string_view action) -> dpp::task<void> {
+    const dpp::snowflake guild = event.command.guild_id;
+    if (action == "server") {
+        const auto policy = parse_nsfw_policy(commands::string_option(event, "who"));
+        if (!policy) {
+            co_await event.co_reply(refusal(event, "off, everyone or listed?"));
+            co_return;
+        }
+        parts_.settings->set(guild, nsfw_setting, to_string(*policy));
+        util::log().info("/imagine nsfw set to {} in guild {} by {}", to_string(*policy), guild,
+                         commands::describe_user(event.command.get_issuing_user()));
+    } else if (action == "user") {
+        const std::optional<dpp::snowflake> user = commands::snowflake_option(event, "user");
+        const std::string chosen = commands::string_option(event, "action");
+        if (!user || (chosen != "allow" && chosen != "deny" && chosen != "reset")) {
+            co_await event.co_reply(refusal(event, "who, and allow, deny or reset?"));
+            co_return;
+        }
+        if (chosen == "reset") {
+            static_cast<void>(parts_.nsfw->reset(guild, *user));
+        } else {
+            parts_.nsfw->set(guild, *user, chosen == "allow");
+        }
+        util::log().info("/imagine nsfw {} for {} in guild {} by {}", chosen, *user, guild,
+                         commands::describe_user(event.command.get_issuing_user()));
+    }
+
+    const nsfw_policy policy = server_nsfw_policy(*parts_.settings, guild);
+    std::string said;
+    switch (policy) {
+    case nsfw_policy::off:
+        said = "NSFW images are off here.";
+        break;
+    case nsfw_policy::everyone:
+        said = "Everybody here may ask for NSFW images, but those denied.";
+        break;
+    case nsfw_policy::listed:
+        said = "Only the people allowed one by one may ask for NSFW images here.";
+        break;
+    }
+    said += " Either way only in age-restricted channels, and only while the laptop allows NSFW mode.";
+    const auto people = parts_.nsfw->list(guild);
+    if (!people.empty()) {
+        said += "\nOne by one:";
+        for (const auto& [user, allowed] : people)
+            said += std::format("\n- <@{}>: {}", user.str(), allowed ? "allowed" : "denied");
+    }
+    co_await event.co_reply(result(event, plain(util::truncate(said, 2000))));
+}
+
 // --------------------------------------------------------------------------
 // The buttons
 // --------------------------------------------------------------------------
@@ -541,7 +652,9 @@ auto imagegen_panel::on_component(const dpp::interaction_create_t& event, const 
 
     if (state.view == gallery_view) {
         const std::optional<dpp::snowflake> person = state.argument.empty() ? std::nullopt : util::parse_snowflake(state.argument);
-        ui::update_panel(event, render_gallery(parts_.jobs->gallery(event.command.guild_id, person), service.models(), person, state.page));
+        const bool with_nsfw = age_restricted(event.command, *parts_.gateway);
+        ui::update_panel(
+            event, render_gallery(parts_.jobs->gallery(event.command.guild_id, person, with_nsfw), service.models(), person, state.page));
         return true;
     }
 

@@ -44,6 +44,12 @@ auto image_file(std::string_view bytes, std::string_view stem) -> std::pair<std:
     return {std::format("{}.png", stem), "image/png"};
 }
 
+/// A result's file name without its extension: spoilered when it was made in
+/// NSFW mode.
+auto file_stem(const image_job& job) -> std::string {
+    return std::format("{}image-{}", is_nsfw(job) ? "SPOILER_" : "", job.id);
+}
+
 auto joined(const std::vector<std::string>& words) -> std::string {
     std::string out;
     for (const std::string& each : words) {
@@ -60,6 +66,8 @@ auto apply(image_job& job, const job_status& status) -> void {
     if (!status.final_prompt.empty()) job.final_prompt = status.final_prompt;
     if (!status.loras_added.empty()) job.loras = joined(status.loras_added);
     if (!status.seed.empty()) job.seed = status.seed;
+    // The laptop's word on NSFW mode wins over ours, never the other way.
+    if (status.mode == "nsfw") job.mode = "nsfw";
     if (!status.image_id.empty()) job.image_id = status.image_id;
 }
 
@@ -149,6 +157,7 @@ auto image_service::submit(std::int64_t row, std::string user_name) -> dpp::task
         .prompt = job->prompt,
         .shape = job->shape,
         .seed = job->seed.empty() ? std::nullopt : std::optional<std::string>(job->seed),
+        .mode = job->mode,
         .who = {.user_id = job->user_id, .user_name = std::move(user_name), .guild_id = job->guild_id, .channel_id = job->channel_id}};
     const api_result<accepted_job> accepted = co_await api_->generate(std::move(request));
 
@@ -285,7 +294,7 @@ auto image_service::deliver(image_job job, job_status status, std::optional<live
         auto image = co_await fetch_image(job.image_id);
         dpp::message made = plain(image ? text : text + "\n-# it was made, but i couldn't fetch it from the laptop");
         if (image) {
-            const auto [name, type] = image_file(image->first, std::format("image-{}", job.id));
+            const auto [name, type] = image_file(image->first, file_stem(job));
             made.add_file(name, image->first, type);
         }
         if (co_await show(reply, made)) co_return;
@@ -334,8 +343,13 @@ auto image_service::deliver_held(image_job job, std::optional<live_reply> reply)
     }
 
     if (!direct_message || admins.empty()) co_return;
-    const auto image = co_await api_->held_image(job.job_id);
-    if (!image) util::log().warn("couldn't fetch held image {} for the admins: {}", job.id, image.error().message);
+    // An NSFW hold may show a minor: it is never fetched or sent over
+    // Discord. The admins are told, and look at it on the laptop (§3).
+    api_result<std::string> image = std::unexpected(api_failure{});
+    if (!is_nsfw(job)) {
+        image = co_await api_->held_image(job.job_id);
+        if (!image) util::log().warn("couldn't fetch held image {} for the admins: {}", job.id, image.error().message);
+    }
     const std::string model = label(job.model);
     for (const dpp::snowflake admin : admins) {
         dpp::message note = held_note(job, model);
@@ -368,7 +382,7 @@ auto image_service::post_released(image_job job) -> dpp::task<bool> {
     }
 
     const std::string text = result_text(job, label(job.model), false);
-    const auto [name, type] = image_file(image->first, std::format("image-{}", job.id));
+    const auto [name, type] = image_file(image->first, file_stem(job));
 
     std::optional<live_reply> reply;
     {
@@ -403,6 +417,7 @@ auto image_service::release(std::int64_t row, dpp::snowflake by) -> dpp::task<st
     std::optional<image_job> job = jobs_->find(row);
     if (!job) co_return "that image is gone";
     if (job->state != "held") co_return std::format("it's {} already", job->state);
+    if (is_nsfw(*job)) co_return "that one can only be released from the laptop's page, once somebody has looked at it there";
 
     const auto done = co_await api_->release(job->job_id);
     if (!done) co_return std::format("couldn't release it: {}", describe_failure(done.error()));
